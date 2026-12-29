@@ -3,7 +3,7 @@ okf_version: "0.2"
 type: WikiPage
 title: "Mastery and Extension"
 tier: master
-generated: { by: "agent/docs-engineer", at: 2026-12-29T22:09:53Z }
+generated: { by: "agent/docs-engineer", at: 2026-12-29T23:23:04Z }
 sources: [{ id: manifest, resource: ../package.json }, { id: dependencies, resource: ../DEPENDENCIES.md }, { id: cli-test, resource: ../test/cli.test.ts }, { id: developers, resource: https://umbralmarket.com/forever/developers }]
 status: stable
 stale_after: 2027-12-29
@@ -59,9 +59,9 @@ Every failure is a structured MCP error whose text is JSON shaped as `{ "error":
 | `market_not_set` | A needed region, realm, or faction is absent from arguments, flags, and environment | Pass the argument, or set `--region` / `--realm` / `--faction` or `UMBRAL_REGION` / `UMBRAL_REALM` / `UMBRAL_FACTION`. Nothing is guessed. |
 | `not_found` | No such item, house, or recipe (also an empty realm type) | Search with `umbral_search`, list houses with `umbral_houses`, or find recipes with `umbral_recipes`. |
 | `ambiguous_item` | A name matched several items, or only partial matches | Use an exact id or one candidate's exact name from the error's list. |
-| `rate_limit` | Umbral Market asked the server to slow down; any stated wait is honoured | Wait for the stated retry delay and ask again. |
+| `rate_limit` | Umbral Market asked the server to slow down; any stated wait is honoured. After a long HTTP 429, further calls to that same endpoint fail at once with the remaining wait — without contacting Umbral Market — until it elapses (capped at 1 hour) | Wait the stated remaining time, then ask again; repeating the call early only returns the same remaining wait. |
 | `upstream` | The service answered badly, changed shape, or a house response lacked a valid id | Retry shortly; if it persists, the upstream format may have changed — report it with the market and publish time. |
-| `timeout` | Reading the service took too long | Retry; repeated timeouts usually mean the service is struggling. |
+| `timeout` | Reading the service took too long (a 30-second request timeout is retried once under a tighter 25-second deadline) | Retry; repeated timeouts usually mean the service is struggling. |
 | `network` | The service could not be reached at all | Check connectivity, then retry. |
 | `query_rejected` | A custom question was refused before running: not a single read-only `SELECT`, or a forbidden keyword/opcode | Run one `SELECT` (or `WITH ... SELECT`) against the `umbral_schema` tables; keep file/database commands out entirely. |
 | `query_failed` | The statement passed the guard but failed while reading, or grew past the 512 MB memory limit | Fix the SQL error the message names (usually a column), or simplify the question. |

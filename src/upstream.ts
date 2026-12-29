@@ -13,7 +13,16 @@ export const UPSTREAM_ORIGIN = "https://umbralmarket.com";
 export const API_PREFIX = "/api/forever/v1";
 
 export const REQUEST_TIMEOUT_MS = 30_000;
+/**
+ * Retry-attempt deadline at production scale: the first attempt gets
+ * REQUEST_TIMEOUT_MS (30 s), the single retry gets 25 s, so a hung
+ * endpoint answers within 30 + 0.5 + 25 s — inside a 60 s client
+ * timeout, which then still receives our structured `timeout` error.
+ */
+export const RETRY_TIMEOUT_MS = 25_000;
 export const MAX_RETRY_AFTER_MS = 10_000;
+/** Cap for honouring a 429 Retry-After wait on later same-endpoint calls. */
+export const MAX_RATE_LIMIT_BLOCK_MS = 3_600_000;
 /** 60 requests/minute/endpoint: a conservative third of the 200 ceiling. */
 export const DEFAULT_MIN_INTERVAL_MS = 1_000;
 export const RETRY_DELAY_MS = 500;
@@ -42,8 +51,15 @@ export interface UpstreamOptions {
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   timeoutMs?: number;
+  /** Deadline for the single retry attempt (default scales below timeoutMs; 25s at production scale). */
+  retryTimeoutMs?: number;
   minIntervalMs?: number;
   retryDelayMs?: number;
+}
+
+interface RateLimitBlock {
+  untilMs: number;
+  upstreamText?: string;
 }
 
 function buildUpstreamUrlObject(path: string, query?: QueryParams): URL {
@@ -182,9 +198,11 @@ export class UmbralUpstream implements UpstreamLike {
   private readonly now: () => number;
   private readonly sleepFn: (ms: number) => Promise<void>;
   private readonly timeoutMs: number;
+  private readonly retryTimeoutMs: number;
   private readonly retryDelayMs: number;
   private readonly pacer: EndpointPacer;
   private readonly inFlight = new Map<string, Promise<unknown>>();
+  private readonly rateLimitBlocks = new Map<string, RateLimitBlock>();
   private sentRequests = 0;
 
   constructor(options: UpstreamOptions = {}) {
@@ -192,6 +210,15 @@ export class UmbralUpstream implements UpstreamLike {
     this.now = options.now ?? (() => Date.now());
     this.sleepFn = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
+    // Separate retry deadline: 25s at production scale (30s first
+    // attempt), scaled proportionally below a smaller injected
+    // timeoutMs so tests stay fast while the two stay distinct.
+    this.retryTimeoutMs =
+      options.retryTimeoutMs ??
+      Math.min(
+        RETRY_TIMEOUT_MS,
+        Math.round(this.timeoutMs * (RETRY_TIMEOUT_MS / REQUEST_TIMEOUT_MS)),
+      );
     this.retryDelayMs = options.retryDelayMs ?? RETRY_DELAY_MS;
     this.pacer = new EndpointPacer(
       options.minIntervalMs ?? DEFAULT_MIN_INTERVAL_MS,
@@ -228,13 +255,46 @@ export class UmbralUpstream implements UpstreamLike {
     return promise;
   }
 
+  /**
+   * Throws `rate_limit` naming the remaining wait when this
+   * endpoint is inside an honoured Retry-After window (expired
+   * blocks are cleared). Checked before queueing AND again inside
+   * the pacer-scheduled function right before the fetch, so calls
+   * queued behind a 429 never go out.
+   */
+  private throwIfRateLimited(pacingKey: string): void {
+    const block = this.rateLimitBlocks.get(pacingKey);
+    if (!block) return;
+    const remainingMs = block.untilMs - this.now();
+    if (remainingMs <= 0) {
+      this.rateLimitBlocks.delete(pacingKey);
+      return;
+    }
+    const waitSeconds = Math.ceil(remainingMs / 1000);
+    const message = `Umbral Market rate limit exceeded (HTTP 429, retry after ${waitSeconds}s).`;
+    throw new UmbralError(
+      "rate_limit",
+      block.upstreamText ? `${message.slice(0, -1)}: ${block.upstreamText}` : message,
+      {
+        status: 429,
+        retryAfterMs: remainingMs,
+        hint: `Wait at least ${waitSeconds}s before repeating this call to the same endpoint; other endpoints are unaffected.`,
+      },
+    );
+  }
+
   private async fetchWithRetries(url: string, path: string, pacingKey: string): Promise<unknown> {
     let retried = false;
 
     while (true) {
+      this.throwIfRateLimited(pacingKey);
       let outcome: AttemptOutcome;
       try {
-        outcome = await this.pacer.schedule(pacingKey, () => this.attemptFetch(url, path, retried));
+        const attemptTimeoutMs = retried ? this.retryTimeoutMs : this.timeoutMs;
+        outcome = await this.pacer.schedule(pacingKey, async () => {
+          this.throwIfRateLimited(pacingKey);
+          return this.attemptFetch(url, path, retried, attemptTimeoutMs);
+        });
       } catch (err) {
         const retryable =
           err instanceof UmbralError && (err.code === "timeout" || err.code === "network");
@@ -258,6 +318,13 @@ export class UmbralUpstream implements UpstreamLike {
             ? `retry after ${Math.ceil(retryAfterMs / 1000)}s`
             : "retry after the interval given by Umbral Market";
         const upstreamText = upstreamErrorText(outcome.bodyText);
+        if (retryAfterMs !== undefined) {
+          const block: RateLimitBlock = {
+            untilMs: this.now() + Math.min(retryAfterMs, MAX_RATE_LIMIT_BLOCK_MS),
+          };
+          if (upstreamText !== undefined) block.upstreamText = upstreamText;
+          this.rateLimitBlocks.set(pacingKey, block);
+        }
         throw new UmbralError(
           "rate_limit",
           upstreamText
@@ -268,8 +335,8 @@ export class UmbralUpstream implements UpstreamLike {
             retryAfterMs,
             hint:
               retryAfterMs !== undefined
-                ? `Wait at least ${Math.ceil(retryAfterMs / 1000)}s before repeating this call; identical calls share one request in the meantime.`
-                : "Wait before repeating this call; identical calls share one request in the meantime.",
+                ? `Wait at least ${Math.ceil(retryAfterMs / 1000)}s before repeating this call to the same endpoint; other endpoints are unaffected.`
+                : "Wait before repeating this call to the same endpoint; other endpoints are unaffected.",
           },
         );
       }
@@ -349,19 +416,21 @@ export class UmbralUpstream implements UpstreamLike {
     url: string,
     path: string,
     alreadyRetried = false,
+    attemptTimeoutMs: number = this.timeoutMs,
   ): Promise<AttemptOutcome> {
     this.sentRequests += 1;
     const controller = new AbortController();
     let timedOut = false;
     // Race the fetch itself so a transport that ignores the abort signal
     // still times out; the abort also cancels well-behaved transports.
+    // The deadline is per attempt: 30s first, a separate 25s retry.
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeoutPromise = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
         timedOut = true;
         controller.abort();
         reject(new DOMException("The operation timed out", "TimeoutError"));
-      }, this.timeoutMs);
+      }, attemptTimeoutMs);
     });
     try {
       const fetchPromise = this.fetchImpl(url, {
@@ -422,7 +491,7 @@ export class UmbralUpstream implements UpstreamLike {
       if (timedOut || name === "TimeoutError" || name === "AbortError") {
         throw new UmbralError(
           "timeout",
-          `Request to ${path} timed out after ${Math.ceil(this.timeoutMs / 1000)}s.`,
+          `Request to ${path} timed out after ${Math.ceil(attemptTimeoutMs / 1000)}s.`,
           { cause: err },
         );
       }

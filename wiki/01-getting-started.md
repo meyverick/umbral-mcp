@@ -3,7 +3,7 @@ okf_version: "0.2"
 type: WikiPage
 title: "Getting Started"
 tier: beginner
-generated: { by: "agent/docs-engineer", at: 2026-12-29T22:09:53Z }
+generated: { by: "agent/docs-engineer", at: 2026-12-29T23:23:04Z }
 sources: [{ id: manifest, resource: ../package.json }, { id: config, resource: ../src/config.ts }, { id: forever-home, resource: https://umbralmarket.com/forever }, { id: developers, resource: https://umbralmarket.com/forever/developers }]
 status: stable
 stale_after: 2027-12-29
@@ -80,7 +80,7 @@ For example, launch with defaults in the server definition's `env` block (`UMBRA
 - "What does crafting [item] cost, and is it profitable to sell?" — material-by-material cheapest sources, after-cut proceeds, and profit.
 - "Make a shopping list for 4× [item A] and 2× [item B]." — combined materials to buy, with intermediate crafts to perform.
 - "What are the best deals and strongest trends in this market right now?" — listings far below their usual price, and the biggest risers and fallers.
-- "Compare EU PvE Horde with Blackwater for [item]." — buy-low/sell-high gains in both directions.
+- "Which items make money bought on EU PvE Horde and sold in Blackwater, or the other way round?" — buy-low/sell-high gains between two houses, in both directions, item by item. (For one named item's price in every house of a region, use the item lookup above — the comparison scans whole houses and takes no single item.)
 
 Item names must be exact (letter case aside) or given by id — see [Guides and Workflows](02-guides-and-workflows.md) for every tool's arguments and how to read its answers.
 

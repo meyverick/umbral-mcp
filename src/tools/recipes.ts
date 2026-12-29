@@ -10,6 +10,7 @@ import type { Recipe } from "../types.ts";
 import { ToolCancelledError, type ToolDef, type ToolJsonSchema } from "./register.ts";
 import {
   metaFor,
+  nowOf,
   optStringArg,
   parseItemRef,
   parseToolArgs,
@@ -100,21 +101,37 @@ async function resolveRecipeItemArg(
   return resolveSearchItemName(ref.name, parseSearchResponse(raw).items);
 }
 
+/** Time budget for the optional recipe-row name lookup. */
+export const NAME_LOOKUP_BUDGET_MS = 3_000;
+/** After a failed/expired name lookup, new lookups wait this long. */
+export const NAME_LOOKUP_FAILURE_SKIP_MS = 30_000;
+
+const nameLookupSkipUntilMs = new WeakMap<object, number>();
+const NAME_LOOKUP_TIMED_OUT = Symbol("name-lookup-timed-out");
+
 /**
  * Best-effort item names for recipe rows: when a market is
  * configured, the configured house's (cached) listings plus vendor
- * names. Unconfigured markets and fetch failures yield `undefined`
- * (names stay null); cancellation still propagates.
+ * names. The lookup is raced against a 3 s budget: recipes are
+ * already in hand, so a hanging `/items` must not hold the call.
+ * On expiry the shared fetch keeps running (its result still lands
+ * in the store cache, so the next call joins it or hits the cache
+ * and gets the names — expiry alone sets no skip). New lookups are
+ * skipped for 30 s only after a failed lookup. Unconfigured markets
+ * and fetch failures likewise yield `undefined`; cancellation
+ * still propagates.
  */
 async function bestEffortNameById(
   deps: ToolDeps,
   signal?: AbortSignal,
 ): Promise<Map<number, string> | undefined> {
   if (signal?.aborted) throw new ToolCancelledError();
-  try {
+  const skipUntil = nameLookupSkipUntilMs.get(deps.store) ?? 0;
+  if (nowOf(deps) < skipUntil) return undefined;
+
+  const lookup = (async (): Promise<Map<number, string>> => {
     const market = await resolveMarketArg(deps, {});
     const view = await deps.store.getHouseItems(market);
-    if (signal?.aborted) throw new ToolCancelledError();
     const names = new Map<number, string>();
     for (const row of view.items.rows) {
       if (!names.has(row.id)) names.set(row.id, row.name);
@@ -123,9 +140,41 @@ async function bestEffortNameById(
       if (!names.has(entry.itemId)) names.set(entry.itemId, entry.name);
     }
     return names;
+  })();
+  // On budget expiry the lookup continues in the background; a late
+  // rejection must not surface as an unhandled rejection.
+  lookup.catch(() => undefined);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  const budget = new Promise<typeof NAME_LOOKUP_TIMED_OUT>((resolve) => {
+    timer = setTimeout(() => resolve(NAME_LOOKUP_TIMED_OUT), NAME_LOOKUP_BUDGET_MS);
+  });
+  const racers: Array<Promise<unknown>> = [lookup, budget];
+  if (signal) {
+    racers.push(
+      new Promise<never>((_resolve, reject) => {
+        onAbort = () => reject(new ToolCancelledError());
+        signal.addEventListener("abort", onAbort, { once: true });
+      }),
+    );
+  }
+  try {
+    const result = await Promise.race(racers);
+    if (signal?.aborted) throw new ToolCancelledError();
+    if (result === NAME_LOOKUP_TIMED_OUT) {
+      // No skip on expiry: the in-flight fetch is shared, so later
+      // calls join it or hit the cache instead of re-requesting.
+      return undefined;
+    }
+    return result as Map<number, string>;
   } catch (err) {
     if (signal?.aborted || err instanceof ToolCancelledError) throw new ToolCancelledError();
+    nameLookupSkipUntilMs.set(deps.store, nowOf(deps) + NAME_LOOKUP_FAILURE_SKIP_MS);
     return undefined;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    if (signal && onAbort) signal.removeEventListener("abort", onAbort);
   }
 }
 
