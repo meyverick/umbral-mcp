@@ -1,0 +1,44 @@
+name: release
+
+# A tag publishes the package to npm with provenance from the repository
+# root. The published artifact is source: `bin` points at `src/main.ts`, so
+# `bunx umbral-mcp` runs it with no build step and there is no platform
+# matrix and no checksum file. Verification is the package-owned gate
+# (scripts/check.sh), the same hook the workspace root delegates to.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  id-token: write # provenance attestation
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # Release jobs must not read/write Actions caches (cache-poisoning
+    # sink hardening); setup-node v4 has no disable-cache input (its
+    # `cache` input is opt-in and unset, `package-manager-cache` is v5+).
+    cache-mode: none
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+          no-cache: true
+
+      # No `cache` input: in setup-node caching is opt-in only (no default
+      # in its action.yml), so package caching stays disabled.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
+      - name: Verify (package gate)
+        run: bash scripts/check.sh
+
+      - name: Publish
+        run: npm publish --provenance --access public

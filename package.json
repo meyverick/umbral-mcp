@@ -1,0 +1,52 @@
+{
+  "name": "umbral-mcp",
+  "version": "0.1.0",
+  "description": "Umbral Market MCP server for AI assistants",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "wow",
+    "world-of-warcraft",
+    "auction-house",
+    "umbral"
+  ],
+  "license": "MIT",
+  "author": "meyverick",
+  "homepage": "https://github.com/meyverick/umbral-mcp#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meyverick/umbral-mcp.git"
+  },
+  "bugs": "https://github.com/meyverick/umbral-mcp/issues",
+  "type": "module",
+  "bin": {
+    "umbral": "src/main.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "bun": ">=1.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "start": "bun src/main.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check src test scripts package.json tsconfig.json biome.json",
+    "format": "biome check --write src test scripts package.json tsconfig.json biome.json",
+    "build": "bun build src/main.ts --target=bun --outdir=dist",
+    "live": "bun scripts/live.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.4",
+    "@types/bun": "^1.3.2",
+    "typescript": "^5.9.3"
+  }
+}
