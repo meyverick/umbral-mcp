@@ -12,12 +12,17 @@
 import { parseConfig } from "../src/config.ts";
 import { UmbralError } from "../src/errors.ts";
 import { SnapshotStore } from "../src/store.ts";
+import { compareHousesTool } from "../src/tools/compare-houses.ts";
 import { craftCostTool } from "../src/tools/craft-cost.ts";
 import { craftingProfitTool } from "../src/tools/crafting-profit.ts";
+import { dealsTool } from "../src/tools/deals.ts";
 import { houseHistoryTool } from "../src/tools/house-history.ts";
 import { houseItemsTool } from "../src/tools/house-items.ts";
 import { housesTool } from "../src/tools/houses.ts";
 import { itemTool } from "../src/tools/item.ts";
+import { marketSummaryTool } from "../src/tools/market-summary.ts";
+import { queryTool } from "../src/tools/query.ts";
+import { schemaTool } from "../src/tools/schema-tool.ts";
 import { itemHistoryTool } from "../src/tools/item-history.ts";
 import { priceCheckTool } from "../src/tools/price-check.ts";
 import { recipesTool } from "../src/tools/recipes.ts";
@@ -25,6 +30,7 @@ import { searchTool } from "../src/tools/search.ts";
 import type { ToolDeps } from "../src/tools/shared.ts";
 import { shoppingListTool } from "../src/tools/shopping-list.ts";
 import { tooltipTool } from "../src/tools/tooltip.ts";
+import { trendsTool } from "../src/tools/trends.ts";
 import { UmbralUpstream } from "../src/upstream.ts";
 
 interface StepResult {
@@ -136,6 +142,28 @@ async function main(): Promise<number> {
   await step(
     "umbral_crafting_profit",
     () => craftingProfitTool.handler(deps, { ...market }),
+    results,
+  );
+  await step("umbral_deals", () => dealsTool.handler(deps, { ...market }), results);
+  await step("umbral_trends", () => trendsTool.handler(deps, { ...market }), results);
+  await step(
+    "umbral_compare_houses",
+    () => compareHousesTool.handler(deps, { ...market }),
+    results,
+  );
+  await step(
+    "umbral_market_summary",
+    () => marketSummaryTool.handler(deps, { ...market }),
+    results,
+  );
+  await step("umbral_schema", () => schemaTool.handler(deps, {}), results);
+  await step(
+    "umbral_query",
+    () =>
+      queryTool.handler(deps, {
+        sql: "SELECT id, name, min_price_copper FROM listings ORDER BY min_price_copper DESC LIMIT 5",
+        ...market,
+      }),
     results,
   );
 

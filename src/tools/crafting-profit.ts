@@ -210,6 +210,8 @@ async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string,
     thin_listed_days: 0,
   };
 
+  let sawVendorInRankedCost = false;
+
   interface RankedRow {
     wire: Record<string, unknown>;
     profit: number;
@@ -293,6 +295,7 @@ async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string,
       soldPerDay === null || soldPerDay === undefined
         ? null
         : Math.round((profit * soldPerDay) / yieldQuantity);
+    if (plan.leaves.some((leaf) => leaf.source === "vendor")) sawVendorInRankedCost = true;
     ranked.push({
       profit,
       marginPercent,
@@ -346,6 +349,13 @@ async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string,
     return a.spell - b.spell;
   });
 
+  const notes = [
+    "Sales per day figures are region-wide estimates.",
+    "daily_potential ignores cooldowns: a cooldown craft can be made far less often than it sells.",
+  ];
+  if (sawVendorInRankedCost) {
+    notes.push("Vendor prices are base prices; reputation discounts are not applied.");
+  }
   const rows = ranked.map((row) => row.wire);
   return buildPagedResult(rows, {
     limit: args.limit,
@@ -358,10 +368,7 @@ async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string,
       min_sold_per_day: minSoldPerDay,
       min_listed_days: minListedDays,
       excluded,
-      notes: [
-        "Sales per day figures are region-wide estimates.",
-        "daily_potential ignores cooldowns: a cooldown craft can be made far less often than it sells.",
-      ],
+      notes,
       rows: pageRows,
       page,
     }),

@@ -52,6 +52,9 @@ export class FakeUpstream implements UpstreamLike {
   itemRows: unknown[][] = [itemRow()];
   recipesOverride: unknown[] | undefined;
   houseHistoryOverride: Record<string, unknown> | undefined;
+  itemRowsBySetFaction: Record<string, unknown[][]> | undefined;
+  itemRowsByRegion: Record<string, unknown[][]> | undefined;
+  historyByHouse: Record<number, Record<string, unknown>> | undefined;
   searchItems: Array<{ id: number; name: string; q: number }> = [
     { id: 12360, name: "Arcanite Bar", q: 3 },
     { id: 12809, name: "Thorium Bar", q: 3 },
@@ -87,10 +90,20 @@ export class FakeUpstream implements UpstreamLike {
       return payload;
     }
     if (path === "/api/forever/v1/items") {
-      return itemsPayload(this.itemRows, this.itemsUpdated);
+      const key = `${String(query?.set ?? "")}:${String(query?.faction ?? "")}`;
+      const regionKey = String(query?.region ?? "");
+      return itemsPayload(
+        this.itemRowsByRegion?.[regionKey] ?? this.itemRowsBySetFaction?.[key] ?? this.itemRows,
+        this.itemsUpdated,
+      );
     }
     if (path === "/api/forever/v1/history") {
-      return this.houseHistoryOverride ?? houseHistoryPayload(this.historyUpdated);
+      const house = Number(query?.house ?? 0);
+      return (
+        this.historyByHouse?.[house] ??
+        this.houseHistoryOverride ??
+        houseHistoryPayload(this.historyUpdated)
+      );
     }
     if (/^\/api\/forever\/v1\/history\/\d+$/.test(path)) {
       const period = String(query?.period ?? "7d");

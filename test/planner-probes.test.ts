@@ -316,3 +316,54 @@ describe("planner bugfix probes (lead review 2)", () => {
     );
   });
 });
+
+describe("tree from planner records (lead review 3)", () => {
+  test("back-edge purchase appears in the tree even when the item also has a bucket craft", async () => {
+    const client = new FakeUpstream();
+    client.itemRows = [
+      itemRow({ id: 1, name: "One", mkt: 34, minp: 34, med: 34, qty: 100, sold_per_day: 2 }),
+      itemRow({ id: 6, name: "Six", mkt: 34, minp: 34, med: 34, qty: 100, sold_per_day: 2 }),
+      itemRow({
+        id: 6217,
+        name: "Copper Rod",
+        mkt: 42,
+        minp: 42,
+        med: 42,
+        qty: 100,
+        sold_per_day: 2,
+      }),
+      // Item 2 deliberately unlisted (crafted only).
+    ];
+    client.recipesOverride = [
+      recipeRow({ spell: 1101, name: "One", product: 1, qty: 5, reagents: [[6217, 5]] }),
+      recipeRow({ spell: 1102, name: "Two", product: 2, qty: 5, reagents: [[6, 4]] }),
+      recipeRow({ spell: 1103, name: "Copper Rod", product: 6217, qty: 5, reagents: [[6, 4]] }),
+      recipeRow({ spell: 1104, name: "Six", product: 6, qty: 5, reagents: [[2, 1]] }),
+    ];
+    const deps = makeDeps(client);
+    const cost = await craftCostTool.handler(deps, {
+      item: 1,
+      quantity: 7,
+      intermediates: "any",
+      ...FULL_MARKET,
+    });
+    expect(cost.total_cost).toBe(136);
+    const leafSum = (lines: Array<Record<string, unknown>>): number =>
+      lines.reduce((sum, line) => {
+        if (line.source === "craft") {
+          return sum + leafSum((line.materials as Array<Record<string, unknown>>) ?? []);
+        }
+        return sum + (typeof line.cost === "number" ? line.cost : 0);
+      }, 0);
+    expect(leafSum(materialsOf(cost))).toBe(136);
+    const shop = await shoppingListTool.handler(deps, {
+      items: [{ item: 1, quantity: 7 }],
+      intermediates: "any",
+      ...FULL_MARKET,
+    });
+    expect(shop.total_cost).toBe(136);
+    expect(materialsOf(shop)).toEqual([
+      expect.objectContaining({ id: 6, quantity: 4, source: "buy", cost: 136 }),
+    ]);
+  });
+});

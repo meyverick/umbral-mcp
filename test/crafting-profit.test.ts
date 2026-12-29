@@ -16,6 +16,7 @@ describe("umbral_crafting_profit", () => {
     expect(res.notes).toEqual([
       "Sales per day figures are region-wide estimates.",
       "daily_potential ignores cooldowns: a cooldown craft can be made far less often than it sells.",
+      "Vendor prices are base prices; reputation discounts are not applied.",
     ]);
     const rows = rowsOf(res);
     expect(rows).toHaveLength(2);

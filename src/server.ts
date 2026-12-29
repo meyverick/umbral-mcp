@@ -1,19 +1,25 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 
+import { compareHousesTool } from "./tools/compare-houses.ts";
 import { craftCostTool } from "./tools/craft-cost.ts";
 import { craftingProfitTool } from "./tools/crafting-profit.ts";
+import { dealsTool } from "./tools/deals.ts";
 import { houseHistoryTool } from "./tools/house-history.ts";
 import { houseItemsTool } from "./tools/house-items.ts";
 import { housesTool } from "./tools/houses.ts";
 import { itemTool } from "./tools/item.ts";
 import { itemHistoryTool } from "./tools/item-history.ts";
+import { marketSummaryTool } from "./tools/market-summary.ts";
 import { priceCheckTool } from "./tools/price-check.ts";
+import { queryTool } from "./tools/query.ts";
 import { recipesTool } from "./tools/recipes.ts";
 import { registerToolHandlers } from "./tools/register.ts";
+import { schemaTool } from "./tools/schema-tool.ts";
 import { searchTool } from "./tools/search.ts";
 import type { ToolDeps } from "./tools/shared.ts";
 import { shoppingListTool } from "./tools/shopping-list.ts";
 import { tooltipTool } from "./tools/tooltip.ts";
+import { trendsTool } from "./tools/trends.ts";
 import { SERVER_NAME, VERSION } from "./version.ts";
 
 export type { ToolDeps } from "./tools/shared.ts";
@@ -32,6 +38,12 @@ export const TOOL_NAMES = [
   "umbral_craft_cost",
   "umbral_shopping_list",
   "umbral_price_check",
+  "umbral_deals",
+  "umbral_trends",
+  "umbral_compare_houses",
+  "umbral_market_summary",
+  "umbral_query",
+  "umbral_schema",
 ] as const;
 
 export function createServer(deps: ToolDeps): Server {
@@ -56,6 +68,12 @@ export function createServer(deps: ToolDeps): Server {
     craftCostTool,
     shoppingListTool,
     priceCheckTool,
+    dealsTool,
+    trendsTool,
+    compareHousesTool,
+    marketSummaryTool,
+    queryTool,
+    schemaTool,
   ]);
 
   return server;

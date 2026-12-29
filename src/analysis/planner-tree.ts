@@ -106,6 +106,21 @@ export function buildTree(
   rootQuantity: number,
 ): CostLine {
   const allocated = new Set<number>([rootItemId]);
+  // Vendor prorated costs are allocated cumulatively across occurrences
+  // so tree leaf costs telescope to the aggregated leaf total exactly
+  // (per-occurrence rounding could drift by a copper).
+  const vendorCum = new Map<number, { qty: number; cost: number }>();
+  const vendorCostFor = (itemId: number, quantity: number): number => {
+    const vendor = ctx.vendorById.get(itemId);
+    if (!vendor) return 0;
+    const current = vendorCum.get(itemId) ?? { qty: 0, cost: 0 };
+    const nextCost = roundHalfUpDiv(
+      vendor.purchasePriceCopper * (current.qty + quantity),
+      vendor.bundleSize,
+    );
+    vendorCum.set(itemId, { qty: current.qty + quantity, cost: nextCost });
+    return nextCost - current.cost;
+  };
 
   const sharedLine = (itemId: number, quantity: number, state: ItemState | undefined): CostLine => {
     const recipe = state?.craftRecords[0]?.recipe;
@@ -181,59 +196,57 @@ export function buildTree(
     consumerSpell: number,
   ): CostLine[] => {
     const state = states.get(itemId);
+    // Back-edge purchases recorded by the planner take precedence over
+    // bucket decisions: they are what the total actually paid for, and
+    // every purchase must appear in the tree exactly once.
+    const fulfillment = takeLateFulfillment(itemId, consumerItemId, consumerSpell, quantity);
+    if (fulfillment) {
+      if (fulfillment.boughtQuantity > 0 && fulfillment.source) {
+        const line: CostLine = {
+          itemId,
+          quantity: fulfillment.boughtQuantity,
+          source: fulfillment.source,
+          unitPriceCopper: fulfillment.unitPriceCopper ?? null,
+          costCopper: (fulfillment.unitPriceCopper ?? 0) * fulfillment.boughtQuantity,
+          complete: true,
+        };
+        if (fulfillment.source === "vendor") {
+          const vendor = ctx.vendorById.get(itemId);
+          if (vendor) {
+            line.bundleSize = vendor.bundleSize;
+            line.bundlePriceCopper = vendor.purchasePriceCopper;
+            line.buyQuantity =
+              Math.ceil(fulfillment.boughtQuantity / vendor.bundleSize) * vendor.bundleSize;
+            line.checkoutCostCopper =
+              Math.ceil(fulfillment.boughtQuantity / vendor.bundleSize) *
+              vendor.purchasePriceCopper;
+            line.estimatedProrated =
+              fulfillment.boughtQuantity % vendor.bundleSize !== 0 ||
+              vendor.purchasePriceCopper % vendor.bundleSize !== 0;
+            line.costCopper = vendorCostFor(itemId, fulfillment.boughtQuantity);
+          }
+        }
+        if (fulfillment.source === "buy") {
+          const plain = plainPrice(ctx, itemId);
+          if (plain.row) line.listedQuantity = plain.row.quantity;
+        }
+        return [line];
+      }
+      return [
+        {
+          itemId,
+          quantity: fulfillment.quantity,
+          source: "unknown",
+          unitPriceCopper: null,
+          costCopper: null,
+          complete: false,
+          reason: fulfillment.reason ?? "no_price",
+        },
+      ];
+    }
     const key = ctx.intermediates === "same" ? consumerProfession : ANY_KEY;
     const decision = state?.decisions.get(key);
     if (!decision) {
-      // Back-edge demand: supplied by a recorded late fulfillment
-      // (direct purchase or unknown), never by the item's own output.
-      const fulfillment = takeLateFulfillment(itemId, consumerItemId, consumerSpell, quantity);
-      if (fulfillment) {
-        if (fulfillment.boughtQuantity > 0 && fulfillment.source) {
-          const line: CostLine = {
-            itemId,
-            quantity: fulfillment.boughtQuantity,
-            source: fulfillment.source,
-            unitPriceCopper: fulfillment.unitPriceCopper ?? null,
-            costCopper: (fulfillment.unitPriceCopper ?? 0) * fulfillment.boughtQuantity,
-            complete: true,
-          };
-          if (fulfillment.source === "vendor") {
-            const vendor = ctx.vendorById.get(itemId);
-            if (vendor) {
-              line.bundleSize = vendor.bundleSize;
-              line.bundlePriceCopper = vendor.purchasePriceCopper;
-              line.buyQuantity =
-                Math.ceil(fulfillment.boughtQuantity / vendor.bundleSize) * vendor.bundleSize;
-              line.checkoutCostCopper =
-                Math.ceil(fulfillment.boughtQuantity / vendor.bundleSize) *
-                vendor.purchasePriceCopper;
-              line.estimatedProrated =
-                fulfillment.boughtQuantity % vendor.bundleSize !== 0 ||
-                vendor.purchasePriceCopper % vendor.bundleSize !== 0;
-              line.costCopper = roundHalfUpDiv(
-                vendor.purchasePriceCopper * fulfillment.boughtQuantity,
-                vendor.bundleSize,
-              );
-            }
-          }
-          if (fulfillment.source === "buy") {
-            const plain = plainPrice(ctx, itemId);
-            if (plain.row) line.listedQuantity = plain.row.quantity;
-          }
-          return [line];
-        }
-        return [
-          {
-            itemId,
-            quantity: fulfillment.quantity,
-            source: "unknown",
-            unitPriceCopper: null,
-            costCopper: null,
-            complete: false,
-            reason: fulfillment.reason ?? "no_price",
-          },
-        ];
-      }
       return [sharedLine(itemId, quantity, state)];
     }
     if (decision.kind === "pool") {
@@ -264,10 +277,7 @@ export function buildTree(
           line.estimatedProrated =
             quantity % vendor.bundleSize !== 0 ||
             vendor.purchasePriceCopper % vendor.bundleSize !== 0;
-          line.costCopper = roundHalfUpDiv(
-            vendor.purchasePriceCopper * quantity,
-            vendor.bundleSize,
-          );
+          line.costCopper = vendorCostFor(itemId, quantity);
         }
       }
       if (decision.source === "buy") {

@@ -501,7 +501,7 @@ describe("cancellation", () => {
 });
 
 describe("in-memory MCP client", () => {
-  test("lists exactly the twelve tools with read-only annotations and calls through", async () => {
+  test("lists exactly the eighteen tools with read-only annotations and calls through", async () => {
     const client = new FakeUpstream();
     const deps = makeDeps(client, {
       UMBRAL_REGION: "eu",

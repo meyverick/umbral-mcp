@@ -136,7 +136,7 @@ async function initialize(session: StdioSession): Promise<JsonRpcMessage> {
 }
 
 describe("umbral stdio server", () => {
-  test("handshakes as 'umbral', lists exactly twelve annotated tools, and calls one offline", async () => {
+  test("handshakes as 'umbral', lists exactly eighteen annotated tools, and calls one offline", async () => {
     const session = new StdioSession();
     try {
       const init = await initialize(session);
@@ -147,18 +147,24 @@ describe("umbral stdio server", () => {
       const listed = await session.readResponse(2);
       const tools = listed.result?.tools as Array<Record<string, unknown>>;
       expect(tools.map((t) => t.name).sort()).toEqual([
+        "umbral_compare_houses",
         "umbral_craft_cost",
         "umbral_crafting_profit",
+        "umbral_deals",
         "umbral_house_history",
         "umbral_house_items",
         "umbral_houses",
         "umbral_item",
         "umbral_item_history",
+        "umbral_market_summary",
         "umbral_price_check",
+        "umbral_query",
         "umbral_recipes",
+        "umbral_schema",
         "umbral_search",
         "umbral_shopping_list",
         "umbral_tooltip",
+        "umbral_trends",
       ]);
       for (const tool of tools) {
         expect(tool.annotations).toMatchObject({
@@ -200,7 +206,7 @@ describe("umbral stdio server", () => {
       const relistedTools = relisted.result?.tools;
       if (!Array.isArray(relistedTools))
         throw new Error("expected tools array in relisted response");
-      expect(relistedTools.length).toBe(12);
+      expect(relistedTools.length).toBe(18);
     } finally {
       session.killIfRunning();
     }

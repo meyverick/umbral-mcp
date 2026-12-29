@@ -20,7 +20,7 @@ import {
 import { cooldownForProduct, cooldownForSpell } from "../data/cooldowns.ts";
 import { VENDOR_ENTRIES } from "../data/vendor.ts";
 import { UmbralError } from "../errors.ts";
-import { formatCopper, itemUrl } from "../format.ts";
+import { formatCopper, itemUrl, MAX_PAYLOAD_CHARS } from "../format.ts";
 import { resolveItem } from "../resolve.ts";
 import type { HouseHistoryView, HouseItemsView, RecipesView } from "../store.ts";
 import type { HouseItemRow, SelectedMarket } from "../types.ts";
@@ -355,4 +355,68 @@ export function wireCostLine(
       : {}),
     ...(warnings.length > 0 ? { warnings } : {}),
   };
+}
+
+export interface SectionPageInfo {
+  limit: number;
+  offset: number;
+  total: number;
+  returned: number;
+  has_more: boolean;
+  next_offset: number | null;
+  truncated: boolean;
+}
+
+/**
+ * Uniform section paging: choose the largest page size k <= limit such
+ * that every section's [offset, offset+k) slice fits the shared
+ * 60,000-character cap together. All sections share k and one identical
+ * next_offset, so walking pages with that offset visits each row once.
+ */
+export function fitUniformSections<T>(
+  sections: ReadonlyArray<readonly T[]>,
+  offset: number,
+  limit: number,
+  build: (slices: T[][], infos: SectionPageInfo[]) => Record<string, unknown>,
+): Record<string, unknown> {
+  const sliceAt = (rows: readonly T[], k: number): T[] => rows.slice(offset, offset + k);
+  function infosFor(k: number): SectionPageInfo[] {
+    const anyHasMore = sections.some((rows) => offset + sliceAt(rows, k).length < rows.length);
+    const nextOffset = anyHasMore ? offset + k : null;
+    return sections.map((rows) => {
+      const returned = sliceAt(rows, k).length;
+      return {
+        limit,
+        offset,
+        total: rows.length,
+        returned,
+        has_more: offset + returned < rows.length,
+        next_offset: nextOffset,
+        truncated: returned < sliceAt(rows, limit).length,
+      };
+    });
+  }
+  const fits = (k: number): boolean =>
+    JSON.stringify(
+      build(
+        sections.map((rows) => sliceAt(rows, k)),
+        infosFor(k),
+      ),
+    ).length <= MAX_PAYLOAD_CHARS;
+  let lo = 0;
+  let hi = limit;
+  let best = 0;
+  while (lo <= hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (fits(mid)) {
+      best = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return build(
+    sections.map((rows) => sliceAt(rows, best)),
+    infosFor(best),
+  );
 }

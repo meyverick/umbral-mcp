@@ -89,7 +89,7 @@ describe("umbral over real stdio (SDK client + injected preload)", () => {
     try {
       await client.connect(transport);
       const listed = await client.listTools();
-      expect(listed.tools).toHaveLength(12);
+      expect(listed.tools).toHaveLength(18);
 
       const first = await client.callTool({ name: "umbral_recipes", arguments: {} });
       const second = await client.callTool({ name: "umbral_recipes", arguments: {} });
