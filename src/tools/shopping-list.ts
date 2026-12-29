@@ -2,12 +2,14 @@ import { z } from "zod";
 
 import { planCrafts } from "../analysis/planner.ts";
 import { UmbralError } from "../errors.ts";
-import { buildPagedResult, itemUrl } from "../format.ts";
+import { itemUrl, normalizeLimit, normalizeOffset } from "../format.ts";
 import {
   analysisMeta,
   basisFields,
+  boughtTotalsByItem,
   buildAnalysisSnapshots,
   cooldownFields,
+  fitUniformSections,
   parseIntermediatesArg,
   parsePriceBasisArg,
   parseRequestedItems,
@@ -35,6 +37,7 @@ const schema = z.object({
 
 const jsonSchema: ToolJsonSchema = {
   type: "object",
+  additionalProperties: false,
   properties: {
     items: {
       type: "array",
@@ -89,7 +92,8 @@ const jsonSchema: ToolJsonSchema = {
       type: "integer",
       minimum: 1,
       maximum: 200,
-      description: "Material lines per page (default 20)",
+      description:
+        "Rows per section per page (products, intermediate_crafts, materials; default 20)",
     },
     offset: { type: "integer", minimum: 0 },
   },
@@ -161,29 +165,44 @@ async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string,
   if (plan.leaves.some((leaf) => leaf.source === "vendor")) {
     notes.push("Vendor prices are base prices; reputation discounts are not applied.");
   }
-  const rows = plan.leaves.map((line) => wireCostLine(line, snapshots.nameById));
-  return buildPagedResult(rows, {
-    limit: args.limit,
-    offset: args.offset,
-    make: (pageRows, page) => ({
+  const boughtTotals = boughtTotalsByItem(plan.leaves);
+  const rows = plan.leaves.map((line) =>
+    wireCostLine(line, snapshots.nameById, snapshots.ctx.recipesByProduct, boughtTotals),
+  );
+  // Uniform section paging (like trends): products,
+  // intermediate_crafts and materials share one offset/next_offset,
+  // so a 200-product list pages instead of failing the payload cap
+  // on metadata alone. Totals always cover the whole list.
+  const limit = normalizeLimit(args.limit);
+  const offset = normalizeOffset(args.offset);
+  return fitUniformSections(
+    [products, intermediateCrafts, rows],
+    offset,
+    limit,
+    (pages, infos) => ({
       ...analysisMeta(deps, snapshots),
       ...basisFields(snapshots.market, priceBasis),
-      products,
-      intermediate_crafts: intermediateCrafts,
-      materials: pageRows,
+      products: pages[0],
+      intermediate_crafts: pages[1],
+      materials: pages[2],
+      products_page: infos[0],
+      intermediate_crafts_page: infos[1],
+      materials_page: infos[2],
+      page: infos[2],
+      next_offset: infos[0]?.next_offset ?? null,
+      truncated: infos.some((info) => info.truncated),
       complete: plan.complete,
       ...moneyPair("total_cost", plan.totalCopper),
       ...moneyPair("total_checkout_cost", plan.totalCheckoutCopper),
-      page,
       ...(notes.length > 0 ? { notes } : {}),
     }),
-  });
+  );
 }
 
 export const shoppingListTool: ToolDef<typeof schema> = {
   name: "umbral_shopping_list",
   description:
-    "Expand one or more products (with quantities) into the combined materials to obtain: whole crafts per product (rounding up yields; requested units and part demand for the same item merge into one craft count), intermediate crafts to perform (intermediate_crafts, with crafts/produced/leftover/recipe/cooldown), shared materials summed once, each material's cheapest source and cost (total null with complete:false when anything is unknown). Arguments: items ([{item, quantity}], required), region/realm/faction (market), price_basis, intermediates (same|none|any), price_overrides, limit/offset (material lines).",
+    "Expand one or more products (with quantities) into the combined materials to obtain: whole crafts per product (rounding up yields; requested units and part demand for the same item merge into one craft count), intermediate crafts to perform (intermediate_crafts, with crafts/produced/leftover/recipe/cooldown), shared materials summed once, each material's cheapest source and cost (total null with complete:false when anything is unknown). Arguments: items ([{item, quantity}], required), region/realm/faction (market), price_basis, intermediates (same|none|any), price_overrides, limit/offset (per section: products, intermediate_crafts, materials share one offset/next_offset).",
   schema,
   jsonSchema,
   handler,

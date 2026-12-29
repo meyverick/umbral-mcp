@@ -56,6 +56,31 @@ export interface ToolJsonSchema {
   type: "object";
   properties: Record<string, Record<string, unknown>>;
   required?: string[];
+  additionalProperties?: boolean;
+}
+
+/**
+ * Advertised schemas reject unknown arguments everywhere: every
+ * object node (top level and nested array entries such as `items[]`
+ * and `price_overrides[]`) carries `additionalProperties: false`.
+ */
+function withAdditionalPropertiesFalse(schema: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(schema)) {
+    out[key] = withAdditionalPropertiesInValue(value);
+  }
+  if (schema.type === "object" && !("additionalProperties" in out)) {
+    out.additionalProperties = false;
+  }
+  return out;
+}
+
+function withAdditionalPropertiesInValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map((entry) => withAdditionalPropertiesInValue(entry));
+  if (value !== null && typeof value === "object") {
+    return withAdditionalPropertiesFalse(value as Record<string, unknown>);
+  }
+  return value;
 }
 
 export interface ToolDef<S extends z.ZodObject<z.ZodRawShape>> {
@@ -82,7 +107,9 @@ export function registerToolHandlers(
       name: def.name,
       description: def.description,
       annotations: READ_ONLY_ANNOTATIONS,
-      inputSchema: def.jsonSchema,
+      inputSchema: withAdditionalPropertiesFalse(
+        def.jsonSchema as unknown as Record<string, unknown>,
+      ),
     })),
   }));
 

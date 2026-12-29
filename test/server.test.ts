@@ -170,13 +170,16 @@ describe("umbral_item_history", () => {
     const res = await itemHistoryTool.handler(deps, { item: 12360, ...FULL_MARKET, period: "24h" });
     expect(res.resolution).toBe("hourly");
     expect(res.resolution_unit).toBe("1h");
+    expect(res.order).toBe("newest_first");
     expect(res.house_id).toBe(11);
     expect((res.market as Record<string, unknown>).realm).toBe("normal");
     const rows = rowsOf(res);
     expect(rows).toHaveLength(2);
-    expect(rows[0]?.market_value).toBe(420000);
-    expect(rows[0]?.market_value_text).toBe("42g 0s 0c");
-    expect(rows[0]).toHaveProperty("time", "2023-11-14T22:13:20.000Z");
+    // Newest point first: BASE+3600 precedes BASE.
+    expect(rows[0]?.market_value).toBe(430000);
+    expect(rows[0]?.market_value_text).toBe("43g 0s 0c");
+    expect(rows[0]).toHaveProperty("time", "2023-11-14T23:13:20.000Z");
+    expect(rows[1]?.market_value).toBe(420000);
     expect(rows[0]).not.toHaveProperty("published_at");
     expect(res).toHaveProperty("published_at");
   });

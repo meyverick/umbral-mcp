@@ -29,6 +29,7 @@ const schema = z.object({
 
 const jsonSchema: ToolJsonSchema = {
   type: "object",
+  additionalProperties: false,
   properties: {
     items: {
       type: "array",

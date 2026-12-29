@@ -146,6 +146,7 @@ export function buildImage(input: ImageInput): Uint8Array {
         entry.productItemId,
         entry.profession,
         entry.cooldownMinutes,
+        Math.round((entry.cooldownMinutes / 60) * 100) / 100,
         entry.group,
         entry.source,
         entry.sourceDate,

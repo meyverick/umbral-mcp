@@ -2,19 +2,23 @@
 
 # Umbral MCP Server
 
-A new helper being built to give AI assistants clear, honest auction house answers for World of Warcraft: Forever — what things cost, how prices have moved, and whether crafting or buying is worth your gold, all credited to the market the data came from.
+A helper that gives AI assistants clear, honest auction house answers for World of Warcraft: Forever — what things cost, how prices have moved, and whether crafting or buying is worth your gold, all credited to the market the data came from.
 
 ## Why It Matters
 
-Auction house prices change constantly, and a single market holds far more listings than anyone can read through in a chat. Without a real source, an assistant asked about the cost of materials or a good crafting deal can only guess. This helper is being designed to do the reading instead: look up the actual listings, history, and recipes for the market you choose, and bring back a short answer your assistant can explain with confidence — including how fresh the data is.
+Auction house prices change constantly, and a single market holds far more listings than anyone can read through in a chat. Without a real source, an assistant asked about the cost of materials or a good crafting deal can only guess. This helper does the reading instead: it looks up the actual listings, history, and recipes for the market you choose, and brings back a short answer your assistant can explain with confidence — including how fresh the data is.
 
-## Key Capabilities at a Glance
+## Things You Can Ask It
 
-- **Everyday price questions, answered from the real listings:** look up an item's current price, keep its different versions apart instead of blending them into one misleading number, and see its price history hour by hour or day by day.
-- **Crafting decisions without the spreadsheet:** work out what a crafted item costs to make, whether selling it earns more than its materials, and exactly what to buy — with missing prices shown honestly as unknown rather than quietly counted as free.
-- **Spotting good timing:** notice prices that look unusually low, watch which way prices are trending, and compare the same goods across different auction houses and factions.
-- **Questions the ready-made answers don't cover:** for more specific questions, the helper is being designed to let your assistant ask careful, read-only questions of one market's data and discover what is available before asking.
-- **No account to set up:** no Umbral Market account or key is planned, and every result is designed to credit Umbral Market, name the market it describes, and say when the data was published.
+- "What does this item cost on the EU PvE Horde market, and how has its price moved this week?"
+- "What does crafting this actually cost, material by material — and is selling it worth it after auction fees?"
+- "Make me a shopping list for crafting these, with the cheapest source for everything."
+- "What is this item worth right now, and which prices look unusually low?"
+- "Which way are prices trending, and how do two markets compare?"
+- "Give me a one-shot overview of this market: biggest risers, biggest fallers, most traded."
+- For anything the ready-made answers miss, it can ask a careful read-only question of one market's data, after first showing what data is available.
+
+Behind those questions sit eighteen read-only tools covering raw prices and history, crafting costs and profit, market signals, and custom questions — each answer small, paged, dated, and credited, with unknown prices shown honestly as unknown rather than quietly counted as free.
 
 ## Who Is This For?
 
@@ -23,9 +27,9 @@ Auction house prices change constantly, and a single market holds far more listi
 - **Guild members** pooling gold toward equipment or materials who want the numbers shown plainly.
 - **Anyone building with AI assistants** who wants auction data handled carefully, in small honest answers rather than one giant download.
 
-## Explore the Documentation
+## Getting Started
 
-The wiki is being built alongside the server and filled in as behaviour is verified. Start at the [curriculum map](wiki/index.md), then follow [Getting Started](wiki/01-getting-started.md), browse the planned areas in [Guides and Workflows](wiki/02-guides-and-workflows.md), or look ahead to [Architecture and Internals](wiki/03-architecture-and-internals.md) and [Mastery and Extension](wiki/04-mastery-and-extension.md).
+No account or API key is needed. Connect the server to your AI assistant, choose a market, and ask. The [wiki](wiki/index.md) walks through requirements, setup for each way of running it, choosing a market, and first questions to try — start with [Getting Started](wiki/01-getting-started.md), then the tool-by-tool [Guides and Workflows](wiki/02-guides-and-workflows.md).
 
 ## Data and Attribution
 

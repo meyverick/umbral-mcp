@@ -34,6 +34,19 @@ import type {
 import type { UpstreamLike } from "./upstream.ts";
 
 export const HOUSES_CHECK_INTERVAL_MS = 5 * 60 * 1000;
+/** A failed /houses check is retained this long before a fresh check may run. */
+export const HOUSES_FAILURE_RETRY_MS = 30 * 1000;
+/** Cap for a Retry-After-derived failure retention. */
+export const HOUSES_FAILURE_MAX_RETRY_MS = 5 * 60 * 1000;
+
+/** Retention for a failed /houses check: 30 s, or the Retry-After when longer, capped at 5 min. */
+export function housesFailureRetentionMs(error: unknown): number {
+  const retryAfterMs = error instanceof UmbralError ? error.retryAfterMs : undefined;
+  return Math.min(
+    Math.max(HOUSES_FAILURE_RETRY_MS, retryAfterMs ?? 0),
+    HOUSES_FAILURE_MAX_RETRY_MS,
+  );
+}
 export const RECIPES_TTL_MS = 24 * 60 * 60 * 1000;
 export const MAX_HOUSE_SNAPSHOTS = 4;
 /** Bound for publish-scoped per-item answers (item, its history, tooltip). */
@@ -125,6 +138,7 @@ interface ItemScopedEntry {
 interface HousesFailure {
   error: unknown;
   failedAtMs: number;
+  retentionMs: number;
 }
 
 function positiveIntOption(name: string, value: number | undefined, fallback: number): number {
@@ -185,9 +199,11 @@ export class SnapshotStore {
 
   /**
    * /houses for a region, rechecked at most once per check interval.
-   * A failed check is retained for the same interval: immediate calls
-   * rethrow it without a new logical request (and never serve the older
-   * snapshot as fresh); after the interval a fresh check can recover.
+   * A failed check is retained for 30 s only (or the Retry-After when
+   * longer, capped at 5 min): immediate calls rethrow it without a
+   * new logical request (and never serve the older snapshot as
+   * fresh); after that a fresh check can recover. Successful checks
+   * stay cached for the full check interval.
    */
   async getHouses(region: Region): Promise<HousesSnapshot> {
     const cached = this.housesByRegion.get(region);
@@ -197,7 +213,7 @@ export class SnapshotStore {
     const pending = this.housesInFlight.get(region);
     if (pending) return pending;
     const failure = this.housesFailures.get(region);
-    if (failure && this.now() - failure.failedAtMs < this.housesCheckIntervalMs) {
+    if (failure && this.now() - failure.failedAtMs < failure.retentionMs) {
       throw failure.error;
     }
 
@@ -216,7 +232,11 @@ export class SnapshotStore {
         this.housesFailures.delete(region);
         return snapshot;
       } catch (err) {
-        this.housesFailures.set(region, { error: err, failedAtMs: this.now() });
+        this.housesFailures.set(region, {
+          error: err,
+          failedAtMs: this.now(),
+          retentionMs: housesFailureRetentionMs(err),
+        });
         throw err;
       }
     })();

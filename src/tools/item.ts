@@ -27,6 +27,7 @@ const schema = z.object({
 
 const jsonSchema: ToolJsonSchema = {
   type: "object",
+  additionalProperties: false,
   properties: {
     item: {
       type: ["string", "number"],
@@ -103,6 +104,7 @@ async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string,
   };
   const tsm = response.tsm
     ? {
+        sales_scope: "region-wide estimates",
         sold_per_day: response.tsm.soldPerDay ?? null,
         sale_rate: response.tsm.saleRate ?? null,
         ...moneyPair("avg_sale", response.tsm.avgSaleCopper),

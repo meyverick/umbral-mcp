@@ -92,10 +92,14 @@ Market selection:
 No account or API key is needed. Every result credits Data by
 Umbral Market (https://umbralmarket.com/forever).
 
-Status:
-  Eight raw data tools are wired: umbral_houses, umbral_search, umbral_item,
-  umbral_item_history, umbral_tooltip, umbral_house_items, umbral_house_history
-  and umbral_recipes. Crafting, analysis and query tools follow in later stages.
+Tools:
+  Raw data: umbral_houses, umbral_search, umbral_item, umbral_item_history,
+    umbral_tooltip, umbral_house_items, umbral_house_history, umbral_recipes
+  Crafting & prices: umbral_crafting_profit, umbral_craft_cost,
+    umbral_shopping_list, umbral_price_check
+  Market signals: umbral_deals, umbral_trends, umbral_compare_houses,
+    umbral_market_summary
+  Query: umbral_query, umbral_schema
 `;
 
 export function normalizeRegion(raw: string): Region | undefined {

@@ -122,6 +122,12 @@ describe("umbral_deals", () => {
       sales_per_day: 3,
     });
     expect(res.auction_cut_percent).toBe(5);
+    expect(res.buy_price_basis).toBe("lowest_buyout");
+    expect(res.usual_price_basis).toBe("median_daily_market_value_previous_14_days");
+    expect(rows[0]).toMatchObject({
+      buy_price_basis: "lowest_buyout",
+      usual_price_basis: "median_daily_market_value_previous_14_days",
+    });
     const skipped = res.skipped as Record<string, number>;
     expect(skipped.thin_sold_per_day).toBe(1);
     expect(skipped.thin_listed_days).toBe(1);

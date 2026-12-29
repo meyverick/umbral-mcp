@@ -29,6 +29,7 @@ const schema = z.object({
 
 const jsonSchema: ToolJsonSchema = {
   type: "object",
+  additionalProperties: false,
   properties: {
     item: { type: ["string", "number"], description: "Item id or exact item name (required)" },
     region: { type: "string", enum: ["eu", "us"] },
@@ -73,7 +74,9 @@ async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string,
   const period = periodValue as Period;
 
   const response = await deps.store.getItemHistory(market, id, period, args.bkey);
-  const rows = response.points.map((point) => ({
+  // Newest points first, whatever order upstream returned them in.
+  const pointsNewestFirst = [...response.points].sort((a, b) => b.tsUnixSec - a.tsUnixSec);
+  const rows = pointsNewestFirst.map((point) => ({
     ts: point.tsUnixSec,
     time: isoFromUnix(point.tsUnixSec),
     ...moneyPair("min_price", point.minPriceCopper),
@@ -96,6 +99,7 @@ async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string,
       item: { id, url: itemUrl(id) },
       house_id: market.houseId,
       period,
+      order: "newest_first",
       resolution: response.resolution === "1h" ? "hourly" : "daily",
       resolution_unit: response.resolution,
       ...(args.bkey !== undefined ? { bkey: args.bkey } : {}),

@@ -24,6 +24,7 @@ const schema = z.object({
 
 const jsonSchema: ToolJsonSchema = {
   type: "object",
+  additionalProperties: false,
   properties: {
     item: { type: ["string", "number"], description: "Item id or exact item name (required)" },
     region: { type: "string", enum: ["eu", "us"] },

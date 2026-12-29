@@ -23,7 +23,7 @@ import { UmbralError } from "../errors.ts";
 import { formatCopper, itemUrl, MAX_PAYLOAD_CHARS } from "../format.ts";
 import { resolveItem } from "../resolve.ts";
 import type { HouseHistoryView, HouseItemsView, RecipesView } from "../store.ts";
-import type { HouseItemRow, SelectedMarket } from "../types.ts";
+import type { HouseItemRow, Recipe, SelectedMarket } from "../types.ts";
 import { PROFESSIONS } from "./recipes.ts";
 import {
   intArg,
@@ -108,6 +108,13 @@ export function parseOverridesArg(
       );
     }
     const record = entry as Record<string, unknown>;
+    const unknownKeys = Object.keys(record).filter((key) => key !== "item" && key !== "price");
+    if (unknownKeys.length > 0) {
+      throw new UmbralError(
+        "validation",
+        `Unknown argument${unknownKeys.length === 1 ? "" : "s"} ${unknownKeys.map((key) => JSON.stringify(`price_overrides[${i}].${key}`)).join(", ")}; accepted arguments for price_overrides[] entries are: item, price.`,
+      );
+    }
     const price = intArg(record.price, `price_overrides[${i}].price`, { min: 0 });
     if (price === undefined) {
       throw new UmbralError(
@@ -176,6 +183,13 @@ export function parseRequestedItems(raw: unknown, rows: readonly HouseItemRow[])
       );
     }
     const record = entry as Record<string, unknown>;
+    const unknownKeys = Object.keys(record).filter((key) => key !== "item" && key !== "quantity");
+    if (unknownKeys.length > 0) {
+      throw new UmbralError(
+        "validation",
+        `Unknown argument${unknownKeys.length === 1 ? "" : "s"} ${unknownKeys.map((key) => JSON.stringify(`items[${i}].${key}`)).join(", ")}; accepted arguments for items[] entries are: item, quantity.`,
+      );
+    }
     const itemId = resolveHouseItemId(record.item, rows);
     const quantity = intArg(record.quantity, `items[${i}].quantity`, { min: 1 }) ?? 1;
     aggregated.set(itemId, (aggregated.get(itemId) ?? 0) + quantity);
@@ -241,14 +255,30 @@ export async function buildAnalysisSnapshots(
   };
 }
 
-/** Result meta for a house-scoped analysis result (listings publish time). */
+/**
+ * Oldest publish time among the snapshots a result mixes (listings
+ * and, when fetched, history): results mixing snapshots must report
+ * the oldest time — and the stale flag computed from it — never the
+ * fresher listings time alone.
+ */
+export function oldestPublishedAtUnixSec(
+  times: readonly (number | null | undefined)[],
+): number | null {
+  const present = times.filter((t): t is number => t !== null && t !== undefined);
+  return present.length === 0 ? null : Math.min(...present);
+}
+
+/** Result meta for a house-scoped analysis result (oldest mixed publish time). */
 export function analysisMeta(
   deps: ToolDeps,
   snapshots: AnalysisSnapshots,
 ): Record<string, unknown> {
   return metaFor(deps, {
     market: marketSummaryOf(snapshots.market),
-    publishedAtUnixSec: snapshots.itemsView.publishedAtUnixSec,
+    publishedAtUnixSec: oldestPublishedAtUnixSec([
+      snapshots.itemsView.publishedAtUnixSec,
+      snapshots.historyView?.publishedAtUnixSec,
+    ]),
   });
 }
 
@@ -259,10 +289,30 @@ export function basisFields(market: SelectedMarket, basis: PriceBasis): Record<s
   };
 }
 
-export function cooldownFields(itemId: number, spellId?: number): Record<string, unknown> {
-  const entry = spellId !== undefined ? cooldownForSpell(spellId) : cooldownForProduct(itemId);
+export function cooldownFields(
+  itemId: number,
+  spellId?: number,
+  recipesForItem?: readonly Recipe[],
+): Record<string, unknown> {
+  let entry: ReturnType<typeof cooldownForSpell>;
+  if (spellId !== undefined) {
+    entry = cooldownForSpell(spellId);
+  } else if (recipesForItem !== undefined) {
+    // Item-level mark (bought material lines): only when EVERY recipe
+    // making this item has a cooldown.
+    entry =
+      recipesForItem.length > 0 && recipesForItem.every((r) => cooldownForSpell(r.spell))
+        ? cooldownForProduct(itemId)
+        : undefined;
+  } else {
+    entry = cooldownForProduct(itemId);
+  }
   if (!entry) return {};
-  return { cooldown_minutes: entry.cooldownMinutes, cooldown_group: entry.group };
+  return {
+    cooldown_minutes: entry.cooldownMinutes,
+    cooldown_hours: Math.round((entry.cooldownMinutes / 60) * 100) / 100,
+    cooldown_group: entry.group,
+  };
 }
 
 /**
@@ -300,17 +350,47 @@ export function wireRecipeRef(recipe: {
   };
 }
 
+/**
+ * Total bought (`source: "buy"`) quantity per item across a whole
+ * cost tree or leaf list, so `quantity_exceeds_listed` can compare
+ * the total demand against the listed quantity: two branches buying
+ * 6 each warn on both lines when only 10 are listed.
+ */
+export function boughtTotalsByItem(lines: readonly CostLine[]): Map<number, number> {
+  const totals = new Map<number, number>();
+  const visit = (line: CostLine): void => {
+    if (line.source === "buy") {
+      totals.set(line.itemId, (totals.get(line.itemId) ?? 0) + line.quantity);
+    }
+    for (const child of line.materials ?? []) visit(child);
+  };
+  for (const line of lines) visit(line);
+  return totals;
+}
+
 export function wireCostLine(
   line: CostLine,
   nameById: ReadonlyMap<number, string>,
+  recipesByProduct?: ReadonlyMap<number, readonly Recipe[]>,
+  boughtTotals?: ReadonlyMap<number, number>,
 ): Record<string, unknown> {
+  // Cooldown marks follow the recipe: a craft line is marked only
+  // when its own spell has a cooldown (Smelt Gold stays unmarked
+  // beside Transmute: Iron to Gold). A bought/material line carries
+  // the item-level mark only when EVERY recipe making the item has
+  // a cooldown (Gold Bar/Truesilver bought lines stay unmarked;
+  // Mooncloth, whose only recipe is a cooldown, is marked).
+  const cooldown =
+    line.source === "craft" && line.recipe
+      ? cooldownFields(line.itemId, line.recipe.spell)
+      : cooldownFields(line.itemId, undefined, recipesByProduct?.get(line.itemId) ?? []);
   const base: Record<string, unknown> = {
     id: line.itemId,
     url: itemUrl(line.itemId),
     name: nameById.get(line.itemId) ?? null,
     quantity: line.quantity,
     source: line.source,
-    ...cooldownFields(line.itemId),
+    ...cooldown,
   };
   if (line.source === "craft" && line.recipe && line.materials) {
     return {
@@ -321,7 +401,9 @@ export function wireCostLine(
       leftover_quantity: line.leftoverQuantity,
       recipe: wireRecipeRef(line.recipe),
       ...moneyPair("cost", line.costCopper),
-      materials: line.materials.map((child) => wireCostLine(child, nameById)),
+      materials: line.materials.map((child) =>
+        wireCostLine(child, nameById, recipesByProduct, boughtTotals),
+      ),
     };
   }
   if (line.source === "unknown") {
@@ -332,10 +414,11 @@ export function wireCostLine(
     };
   }
   const warnings: string[] = [];
+  const totalBought = boughtTotals?.get(line.itemId) ?? line.quantity;
   if (
     line.source === "buy" &&
     line.listedQuantity !== undefined &&
-    line.quantity > line.listedQuantity
+    totalBought > line.listedQuantity
   ) {
     warnings.push("quantity_exceeds_listed");
   }

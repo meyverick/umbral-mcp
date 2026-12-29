@@ -1,11 +1,11 @@
 # Contributing
 
-Umbral MCP is in development. The server is being built step by step, and this repository's documentation is being filled in as behaviour is verified — please check whether a claim is documented as planned or as verified before relying on it.
+Umbral MCP is a complete server with eighteen tools. This guide covers how to help with its code, documentation, and data.
 
 ## Ways to Help
 
 - **Report problems and surprises.** If an answer looks wrong, incomplete, or confusing, open an issue describing the question you asked, the market you chose, and what you expected to see.
-- **Improve the documentation.** The [wiki curriculum map](wiki/index.md) explains what each page will cover. Docs improvements are welcome, especially corrections that keep planned behaviour clearly separate from verified behaviour.
+- **Improve the documentation.** The [wiki curriculum map](wiki/index.md) explains what each page covers. Docs improvements are welcome, especially corrections backed by a test, a gate run, or a spot-check against the live market.
 - **Check answers against the source.** Prices and histories can be spot-checked on the Umbral Market website. Report any mismatch with the market and publish time shown in the result.
 
 ## Funding
@@ -24,4 +24,4 @@ Auction house data comes from Umbral Market, whose terms require a visible credi
 
 - README files are non-technical spotlights for everyday readers: no code blocks, commands, or setup tables. Practical steps belong in the wiki.
 - Wiki pages carry OKF v0.2 frontmatter and are written in progressive tiers, from beginner to master.
-- Document only behaviour verified against the working server, its tests, or the cited design. Mark anything unverified as planned or pending instead of stating it as fact.
+- Document only behaviour verified against the working server, its tests, or the cited design. If something is not implemented, say so plainly rather than implying it exists.

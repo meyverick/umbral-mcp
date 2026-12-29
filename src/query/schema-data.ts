@@ -141,6 +141,7 @@ export const TABLES: readonly TableDef[] = [
       col("product_item_id", "INTEGER", "Item id the recipe makes"),
       col("profession", "TEXT", "Profession key"),
       col("cooldown_minutes", "INTEGER", "Cooldown duration", "minutes"),
+      col("cooldown_hours", "REAL", "Cooldown duration", "hours"),
       col("cooldown_group", "TEXT", "Shared cooldown group id, or null for an individual timer"),
       col("source", "TEXT", "Source URL for the curated entry"),
       col("source_date", "TEXT", "Date the source was checked (YYYY-MM-DD)"),

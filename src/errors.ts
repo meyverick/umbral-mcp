@@ -33,6 +33,7 @@ export interface ErrorPayload {
 export interface UmbralErrorOptions {
   status?: number;
   hint?: string;
+  retryAfterMs?: number;
   cause?: unknown;
   /** Programmatic candidates for ambiguous_item; serialized only inside `message`. */
   candidates?: readonly SearchItem[];
@@ -42,6 +43,8 @@ export class UmbralError extends Error {
   readonly code: ErrorCode;
   readonly status?: number;
   readonly hint?: string;
+  /** Upstream Retry-After in ms (429 only); never serialized to clients. */
+  readonly retryAfterMs?: number;
   readonly candidates?: readonly SearchItem[];
 
   constructor(code: ErrorCode, message: string, options: UmbralErrorOptions = {}) {
@@ -50,6 +53,7 @@ export class UmbralError extends Error {
     this.code = code;
     this.status = options.status;
     this.hint = options.hint;
+    if (options.retryAfterMs !== undefined) this.retryAfterMs = options.retryAfterMs;
     this.candidates = options.candidates;
   }
 

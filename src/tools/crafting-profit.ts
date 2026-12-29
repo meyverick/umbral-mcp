@@ -4,7 +4,7 @@ import { plainPrice } from "../analysis/engine.ts";
 import { saleProceedsCopper } from "../analysis/fees.ts";
 import { planCrafts } from "../analysis/planner.ts";
 import { listedDaysInWindow, thinSkipRule } from "../analysis/thin.ts";
-import { cooldownForProduct, cooldownForSpell } from "../data/cooldowns.ts";
+import { cooldownForSpell } from "../data/cooldowns.ts";
 import { UmbralError } from "../errors.ts";
 import { buildPagedResult, itemUrl } from "../format.ts";
 import type { Recipe } from "../types.ts";
@@ -45,6 +45,7 @@ const schema = z.object({
 
 const jsonSchema: ToolJsonSchema = {
   type: "object",
+  additionalProperties: false,
   properties: {
     profession: {
       type: "string",
@@ -174,10 +175,9 @@ function parseCooldownArg(value: unknown): CooldownMode {
 }
 
 function recipeCooldown(recipe: Recipe): ReturnType<typeof cooldownForSpell> {
-  return (
-    cooldownForSpell(recipe.spell) ??
-    (recipe.productId !== null ? cooldownForProduct(recipe.productId) : undefined)
-  );
+  // Per-recipe: a non-cooldown recipe for a cooldown product (e.g.
+  // Smelt Gold beside Transmute: Iron to Gold) is not a cooldown craft.
+  return cooldownForSpell(recipe.spell);
 }
 
 async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string, unknown>> {

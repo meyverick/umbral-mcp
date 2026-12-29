@@ -2,10 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { parseConfig } from "../src/config.ts";
 import { HELP_TEXT, SERVER_NAME, VERSION } from "../src/main.ts";
+import { TOOL_NAMES } from "../src/server.ts";
 
 const ENTRYPOINT = join(import.meta.dir, "..", "src", "main.ts");
 
-describe("scaffold CLI", () => {
+describe("CLI", () => {
   test("reports the server name and a version-shaped version", () => {
     expect(SERVER_NAME).toBe("umbral");
     expect(VERSION).toMatch(/^\d+\.\d+\.\d+$/);
@@ -19,6 +20,11 @@ describe("scaffold CLI", () => {
     expect(HELP_TEXT).toContain("pve is the alias for normal");
     expect(HELP_TEXT).toContain("umbral_houses");
     expect(HELP_TEXT).toContain("umbral_recipes");
+  });
+
+  test("help names exactly the tools the server registers", () => {
+    const named = [...new Set(HELP_TEXT.match(/umbral_[a-z_]+/g) ?? [])].sort();
+    expect(named).toEqual([...TOOL_NAMES].sort());
   });
 
   test("no arguments parse as a launchable config with an empty market", () => {

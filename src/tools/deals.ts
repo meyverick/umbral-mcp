@@ -28,6 +28,7 @@ const schema = z.object({
 
 const jsonSchema: ToolJsonSchema = {
   type: "object",
+  additionalProperties: false,
   properties: {
     region: { type: "string", enum: ["eu", "us"] },
     realm: { type: "string", enum: ["normal", "pve", "pvp", "rp", "rppvp"] },
@@ -143,6 +144,11 @@ async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string,
         id: itemId,
         url: itemUrl(itemId),
         name: plain.name,
+        // Explicit price bases: buy at the lowest buyout; the usual
+        // price is the median daily market value of the previous
+        // 14 days (today excluded).
+        buy_price_basis: "lowest_buyout",
+        usual_price_basis: "median_daily_market_value_previous_14_days",
         ...moneyPair("lowest_price", plain.minPriceCopper),
         ...moneyPair("usual_price", usualPrice),
         discount_percent: Math.round(discountPercent * 100) / 100,
@@ -162,6 +168,8 @@ async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string,
       offset: args.offset,
       make: (pageRows, page) => ({
         ...analysisMeta(deps, snapshots),
+        buy_price_basis: "lowest_buyout",
+        usual_price_basis: "median_daily_market_value_previous_14_days",
         auction_cut_percent: auctionCutPercent(snapshots.market.faction),
         min_discount: minDiscount,
         min_sold_per_day: minSoldPerDay,

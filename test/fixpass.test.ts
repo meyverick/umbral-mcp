@@ -151,12 +151,15 @@ describe("fix-pass regressions", () => {
       });
       collectFor("umbral_item_history", res);
       const rows = rowsOf(res);
-      expect(rows[0]?.min_price).toBe(400000);
-      expect(rows[0]?.market_value).toBe(420001);
-      expect(rows[0]?.median).toBe(410000);
+      // Newest first: the null BASE+7200 point leads, then +3600, then BASE.
+      expect(res.order).toBe("newest_first");
+      expect(rows[0]?.min_price).toBeNull();
       expect(rows[1]?.min_price).toBe(410001);
       expect(rows[1]?.market_value).toBe(430000);
       expect(rows[1]?.median).toBe(420001);
+      expect(rows[2]?.min_price).toBe(400000);
+      expect(rows[2]?.market_value).toBe(420001);
+      expect(rows[2]?.median).toBe(410000);
     }
     {
       const client = new FakeUpstream();

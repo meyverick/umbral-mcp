@@ -6,6 +6,7 @@ import { itemUrl } from "../format.ts";
 import {
   analysisMeta,
   basisFields,
+  boughtTotalsByItem,
   buildAnalysisSnapshots,
   cooldownFields,
   parseIntermediatesArg,
@@ -32,6 +33,7 @@ const schema = z.object({
 
 const jsonSchema: ToolJsonSchema = {
   type: "object",
+  additionalProperties: false,
   properties: {
     item: {
       type: ["string", "number"],
@@ -124,7 +126,9 @@ async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string,
       id: itemId,
       name: snapshots.nameById.get(itemId) ?? null,
       url: itemUrl(itemId),
-      ...cooldownFields(itemId),
+      // Item-level mark only when EVERY recipe making this item has
+      // a cooldown; the chosen recipe's own mark follows below.
+      ...cooldownFields(itemId, undefined, snapshots.ctx.recipesByProduct.get(itemId) ?? []),
     },
     quantity,
     crafts: tree.crafts,
@@ -132,7 +136,14 @@ async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string,
     leftover_quantity: tree.leftoverQuantity,
     recipe: wireRecipeRef(topRecipe),
     ...cooldownFields(itemId, topRecipe.spell),
-    materials: (tree.materials ?? []).map((line) => wireCostLine(line, snapshots.nameById)),
+    materials: (tree.materials ?? []).map((line) =>
+      wireCostLine(
+        line,
+        snapshots.nameById,
+        snapshots.ctx.recipesByProduct,
+        boughtTotalsByItem([tree]),
+      ),
+    ),
     complete: plan.complete,
     ...moneyPair("total_cost", plan.totalCopper),
     ...moneyPair("total_checkout_cost", plan.totalCheckoutCopper),

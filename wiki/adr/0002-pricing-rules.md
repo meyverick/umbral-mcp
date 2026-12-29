@@ -3,7 +3,7 @@ okf_version: "0.2"
 type: ArchitectureDecisionRecord
 title: "0002 — Pricing Rules for Crafting and Price Answers"
 tier: master
-generated: { by: "agent/docs-engineer", at: 2026-12-29T21:23:35Z }
+generated: { by: "agent/docs-engineer", at: 2026-12-29T23:04:06Z }
 sources: [{ id: fees, resource: ../../src/analysis/fees.ts }, { id: engine, resource: ../../src/analysis/engine.ts }, { id: planner, resource: ../../src/analysis/planner.ts }, { id: thin, resource: ../../src/analysis/thin.ts }, { id: vendor, resource: ../../src/data/vendor.ts }, { id: cooldowns, resource: ../../src/data/cooldowns.ts }, { id: crafting-tools-test, resource: ../../test/crafting-tools.test.ts }, { id: crafting-profit-test, resource: ../../test/crafting-profit.test.ts }, { id: auction-houses, resource: https://umbralmarket.com/forever/auction-houses }]
 status: stable
 stale_after: 2027-12-29
@@ -43,7 +43,7 @@ The crafting and price tools (`umbral_craft_cost`, `umbral_shopping_list`, `umbr
 - Demand for an item merges before it is decided: requested units and every recipe that needs the item are summed once, shared materials are bought once, and crafts round up to whole yields once on the combined demand.
 - Crafting more than wanted leaves a `leftover_quantity`, which covers later demand for the same item before anything more is bought or crafted.
 - By default (`intermediates: "same"`) an intermediate is crafted only by a recipe from the same profession as the recipe consuming it; `"none"` buys intermediates instead, and `"any"` allows any profession. The product asked for is always crafted as the top recipe. Demand a same-profession craft cannot serve is bought, unless an earlier leftover already covers it.
-- Cooldown products are bought, never crafted as intermediates, and cooldown recipes are not used to make intermediates either. A cooldown product asked for directly can still be the top craft. If a cooldown material has no buy, vendor, or override price, it is `unknown` (`cooldown_must_be_bought`).
+- Cooldown products are bought, never crafted as intermediates, and cooldown recipes are not used to make intermediates either. A cooldown product asked for directly can still be the top craft. If a cooldown material has no buy, vendor, or override price, it is `unknown` (`cooldown_must_be_bought`). Cooldown marks follow the recipe, not the item in the abstract: a craft line is marked only when its own recipe has a cooldown, and a bought item only when every recipe making it has one; marks carry `cooldown_minutes` together with `cooldown_hours`.
 - Recipe loops terminate instead of recursing forever: an item already being made further up the same chain is not crafted again along that path — it is bought directly where a price exists, or reported `unknown` (`loop`). A depth cap backs this up.
 
 ### Thin markets in the ranking
@@ -52,7 +52,7 @@ The crafting and price tools (`umbral_craft_cost`, `umbral_shopping_list`, `umbr
 
 ### Listings are offers, not sales
 
-- House prices and `listed_quantity` describe current listings — offers, not completed sales. Wanting more units than are listed still prices every wanted unit at the basis price and adds a `quantity_exceeds_listed` warning, rather than refusing or capping the amount. Profit proceeds likewise assume the whole yield sells at the basis price; they are an estimate, not a promise.
+- House prices and `listed_quantity` describe current listings — offers, not completed sales. Wanting more units than are listed still prices every wanted unit at the basis price and adds a `quantity_exceeds_listed` warning, rather than refusing or capping the amount — compared on the item's total bought quantity across the whole cost tree or list, so each buy line for an over-demanded item warns, not just the line that crosses the count. Profit proceeds likewise assume the whole yield sells at the basis price; they are an estimate, not a promise.
 
 ## Consequences
 

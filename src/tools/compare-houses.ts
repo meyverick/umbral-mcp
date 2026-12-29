@@ -1,26 +1,30 @@
 import { z } from "zod";
 
 import { buildCostContext, plainPrice } from "../analysis/engine.ts";
-import { saleProceedsCopper } from "../analysis/fees.ts";
+import { auctionCutPercent, saleProceedsCopper } from "../analysis/fees.ts";
 import { usualPriceBeforeLatest } from "../analysis/market-signals.ts";
 import { listedDaysInWindow, thinSkipRule } from "../analysis/thin.ts";
 import { UmbralError } from "../errors.ts";
 import { buildPagedResult, itemUrl } from "../format.ts";
 import type { Faction, HouseHistorySnapshot, SelectedMarket } from "../types.ts";
 import {
-  analysisMeta,
   buildAnalysisSnapshots,
+  oldestPublishedAtUnixSec,
   parseMinListedDaysArg,
   parseMinSoldPerDayArg,
   parsePriceBasisArg,
 } from "./analysis-shared.ts";
 import type { ToolDef, ToolJsonSchema } from "./register.ts";
 import {
+  isoFromUnix,
   marketSummaryOf,
+  metaFor,
   moneyPair,
+  nowOf,
   optStringArg,
   parseToolArgs,
   resolveMarketArg,
+  staleAt,
   type ToolDeps,
 } from "./shared.ts";
 
@@ -38,6 +42,7 @@ const schema = z.object({
 
 const jsonSchema: ToolJsonSchema = {
   type: "object",
+  additionalProperties: false,
   properties: {
     region: { type: "string", enum: ["eu", "us"] },
     realm: { type: "string", enum: ["normal", "pve", "pvp", "rp", "rppvp"] },
@@ -190,6 +195,7 @@ async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string,
           buy_faction: buy.market.faction,
           sell_house_id: sell.market.houseId,
           sell_faction: sell.market.faction,
+          auction_cut_percent: auctionCutPercent(sell.market.faction),
           ...moneyPair("lowest_price", buyPlain.minPriceCopper),
           ...moneyPair("sell_price", sellPriced.price),
           ...moneyPair("proceeds", proceeds),
@@ -222,21 +228,46 @@ async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string,
     {
       limit: args.limit,
       offset: args.offset,
-      make: (pageRows, page) => ({
-        ...analysisMeta(deps, chosenSnap),
-        houses: {
-          chosen: marketSummaryOf(chosenMarket),
-          compare: marketSummaryOf(otherMarket),
-        },
-        compare_with: compareFaction,
-        price_basis: priceBasis,
-        min_sold_per_day: minSoldPerDay,
-        min_listed_days: minListedDays,
-        skipped,
-        notes,
-        rows: pageRows,
-        page,
-      }),
+      make: (pageRows, page) => {
+        // Mixed snapshots from two houses: the top-level publish
+        // time is the OLDEST across both houses' listings+history,
+        // and each house reports its own publish time and stale flag.
+        const nowMs = nowOf(deps);
+        const chosenPublished = oldestPublishedAtUnixSec([
+          chosenSnap.itemsView.publishedAtUnixSec,
+          chosenSnap.historyView?.publishedAtUnixSec,
+        ]);
+        const comparePublished = oldestPublishedAtUnixSec([
+          otherItems.publishedAtUnixSec,
+          otherHistory.publishedAtUnixSec,
+        ]);
+        const oldest = oldestPublishedAtUnixSec([chosenPublished, comparePublished]);
+        const houseFields = (market: SelectedMarket, published: number | null) => ({
+          ...marketSummaryOf(market),
+          auction_cut_percent: auctionCutPercent(market.faction),
+          published_at: published === null ? null : isoFromUnix(published),
+          published_at_unix: published,
+          stale: staleAt(published, nowMs),
+        });
+        return {
+          ...metaFor(deps, {
+            market: marketSummaryOf(chosenMarket),
+            publishedAtUnixSec: oldest,
+          }),
+          houses: {
+            chosen: houseFields(chosenMarket, chosenPublished),
+            compare: houseFields(otherMarket, comparePublished),
+          },
+          compare_with: compareFaction,
+          price_basis: priceBasis,
+          min_sold_per_day: minSoldPerDay,
+          min_listed_days: minListedDays,
+          skipped,
+          notes,
+          rows: pageRows,
+          page,
+        };
+      },
     },
   );
 }

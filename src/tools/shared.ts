@@ -102,9 +102,119 @@ export function hasFractionalMoney(values: readonly (number | null | undefined)[
   return values.some((value) => typeof value === "number" && !Number.isInteger(value));
 }
 
-/** Parses raw tool arguments with a tool's zod schema into a structured validation error. */
+interface ZodSchemaInternals {
+  shape?: unknown;
+  element?: unknown;
+  unwrap?: () => unknown;
+  _zod?: {
+    def?: {
+      type?: string;
+      shape?: unknown;
+      element?: unknown;
+      innerType?: unknown;
+    };
+  };
+}
+
+function asInternals(schema: unknown): ZodSchemaInternals | undefined {
+  return schema !== null && typeof schema === "object" ? (schema as ZodSchemaInternals) : undefined;
+}
+
+function objectShapeOf(schema: unknown): Record<string, unknown> | undefined {
+  const internals = asInternals(schema);
+  if (!internals) return undefined;
+  if (internals.shape !== null && typeof internals.shape === "object") {
+    return internals.shape as Record<string, unknown>;
+  }
+  const defShape = internals._zod?.def?.shape;
+  if (typeof defShape === "function") {
+    const produced: unknown = (defShape as () => unknown)();
+    if (produced !== null && typeof produced === "object") {
+      return produced as Record<string, unknown>;
+    }
+    return undefined;
+  }
+  if (defShape !== null && typeof defShape === "object") {
+    return defShape as Record<string, unknown>;
+  }
+  return undefined;
+}
+
+function unwrapSchema(schema: unknown): unknown {
+  let current = schema;
+  for (let i = 0; i < 4; i += 1) {
+    const internals = asInternals(current);
+    if (!internals) return current;
+    // Only optionals unwrap here: an array's own unwrap() would step
+    // past the array into its element type.
+    const defType = internals._zod?.def?.type;
+    if (defType !== "optional") return current;
+    if (typeof internals.unwrap === "function") {
+      const next: unknown = internals.unwrap();
+      if (next === current) return current;
+      current = next;
+      continue;
+    }
+    const inner = internals._zod?.def?.innerType;
+    if (inner !== undefined && inner !== current) {
+      current = inner;
+      continue;
+    }
+    return current;
+  }
+  return current;
+}
+
+/** Object shape of an array-of-objects field (e.g. `items[]`), when present. */
+function arrayElementShapeOf(fieldSchema: unknown): Record<string, unknown> | undefined {
+  const unwrapped = asInternals(unwrapSchema(fieldSchema));
+  if (!unwrapped) return undefined;
+  const element = unwrapped.element ?? unwrapped._zod?.def?.element;
+  return element === undefined ? undefined : objectShapeOf(element);
+}
+
+/**
+ * Parses raw tool arguments with a tool's zod schema into a structured
+ * validation error. Unknown arguments are rejected by name (including
+ * inside `items[]`/`price_overrides[]` entries), naming the accepted
+ * arguments, instead of being silently stripped.
+ */
 export function parseToolArgs<S extends z.ZodType>(schema: S, raw: unknown): z.infer<S> {
-  const result = schema.safeParse(raw ?? {});
+  const record: unknown = raw ?? {};
+  if (record !== null && typeof record === "object" && !Array.isArray(record)) {
+    const recordObject = record as Record<string, unknown>;
+    const shape = objectShapeOf(schema);
+    if (shape !== undefined) {
+      const accepted = Object.keys(shape);
+      const unknownKeys = Object.keys(recordObject).filter((key) => !accepted.includes(key));
+      if (unknownKeys.length > 0) {
+        throw new UmbralError(
+          "validation",
+          `Unknown argument${unknownKeys.length === 1 ? "" : "s"} ${unknownKeys.map((key) => JSON.stringify(key)).join(", ")}; accepted arguments are: ${accepted.length > 0 ? accepted.join(", ") : "(none)"}.`,
+        );
+      }
+      for (const [key, fieldSchema] of Object.entries(shape)) {
+        const elementShape = arrayElementShapeOf(fieldSchema);
+        if (elementShape === undefined) continue;
+        const value = recordObject[key];
+        if (!Array.isArray(value)) continue;
+        const elementAccepted = Object.keys(elementShape);
+        value.forEach((entry, index) => {
+          if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return;
+          const unknownEntryKeys = Object.keys(entry).filter(
+            (entryKey) => !elementAccepted.includes(entryKey),
+          );
+          if (unknownEntryKeys.length > 0) {
+            throw new UmbralError(
+              "validation",
+              `Unknown argument${unknownEntryKeys.length === 1 ? "" : "s"} ${unknownEntryKeys.map((entryKey) => JSON.stringify(`${key}[${index}].${entryKey}`)).join(", ")}; accepted arguments for ${key}[] entries are: ${elementAccepted.join(", ")}.`,
+            );
+          }
+        });
+      }
+    }
+  }
+  const result = schema.safeParse(record);
   if (!result.success) {
     const detail = result.error.issues
       .map((issue) => `${issue.path.join(".") || "arguments"}: ${issue.message}`)

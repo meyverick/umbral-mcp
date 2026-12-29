@@ -17,6 +17,8 @@ export const MAX_RETRY_AFTER_MS = 10_000;
 /** 60 requests/minute/endpoint: a conservative third of the 200 ceiling. */
 export const DEFAULT_MIN_INTERVAL_MS = 1_000;
 export const RETRY_DELAY_MS = 500;
+/** Bound for reading a 429 body on the final (non-retried) rate_limit path. */
+export const RATE_LIMIT_BODY_READ_MS = 500;
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -232,7 +234,7 @@ export class UmbralUpstream implements UpstreamLike {
     while (true) {
       let outcome: AttemptOutcome;
       try {
-        outcome = await this.pacer.schedule(pacingKey, () => this.attemptFetch(url, path));
+        outcome = await this.pacer.schedule(pacingKey, () => this.attemptFetch(url, path, retried));
       } catch (err) {
         const retryable =
           err instanceof UmbralError && (err.code === "timeout" || err.code === "network");
@@ -255,11 +257,15 @@ export class UmbralUpstream implements UpstreamLike {
           retryAfterMs !== undefined
             ? `retry after ${Math.ceil(retryAfterMs / 1000)}s`
             : "retry after the interval given by Umbral Market";
+        const upstreamText = upstreamErrorText(outcome.bodyText);
         throw new UmbralError(
           "rate_limit",
-          `Umbral Market rate limit exceeded (HTTP 429, ${waitText}).`,
+          upstreamText
+            ? `Umbral Market rate limit exceeded (HTTP 429, ${waitText}): ${upstreamText}`
+            : `Umbral Market rate limit exceeded (HTTP 429, ${waitText}).`,
           {
             status: 429,
+            retryAfterMs,
             hint:
               retryAfterMs !== undefined
                 ? `Wait at least ${Math.ceil(retryAfterMs / 1000)}s before repeating this call; identical calls share one request in the meantime.`
@@ -339,7 +345,11 @@ export class UmbralUpstream implements UpstreamLike {
     }
   }
 
-  private async attemptFetch(url: string, path: string): Promise<AttemptOutcome> {
+  private async attemptFetch(
+    url: string,
+    path: string,
+    alreadyRetried = false,
+  ): Promise<AttemptOutcome> {
     this.sentRequests += 1;
     const controller = new AbortController();
     let timedOut = false;
@@ -368,14 +378,35 @@ export class UmbralUpstream implements UpstreamLike {
       });
       const response = await Promise.race([fetchPromise, timeoutPromise]);
       if (response.status === 429) {
-        // Header-authoritative: the Retry-After is all the caller needs,
-        // so release the transport instead of waiting on the body. A
-        // long wait must fail at once as rate_limit, never as timeout.
+        const retryAfterHeader = response.headers.get("retry-after");
+        const retryAfterMs = parseRetryAfterMs(retryAfterHeader, this.now());
+        const willRetry =
+          !alreadyRetried && retryAfterMs !== undefined && retryAfterMs <= MAX_RETRY_AFTER_MS;
+        let bodyText = "";
+        if (!willRetry) {
+          // Final rate_limit: keep the upstream error text when the
+          // body arrives quickly, but bound the read to 500 ms so a
+          // slow body never delays the rate_limit failure (and never
+          // turns it into a timeout).
+          let boundTimer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            bodyText = await Promise.race([
+              response.text(),
+              new Promise<string>((resolve) => {
+                boundTimer = setTimeout(() => resolve(""), RATE_LIMIT_BODY_READ_MS);
+              }),
+            ]);
+          } catch {
+            bodyText = "";
+          } finally {
+            if (boundTimer !== undefined) clearTimeout(boundTimer);
+          }
+        }
         controller.abort();
         return {
           status: response.status,
-          retryAfterHeader: response.headers.get("retry-after"),
-          bodyText: "",
+          retryAfterHeader,
+          bodyText,
         };
       }
       // The same per-attempt deadline covers the body read, success and

@@ -19,14 +19,15 @@ describe("umbral_recipes", () => {
     expect(rows[0]?.product).toEqual({
       id: 250615,
       url: "https://umbralmarket.com/forever/item/250615",
+      name: null,
     });
     expect(rows[0]?.product_quantity).toBe(1);
     expect(rows[0]?.materials).toEqual([
-      { id: 12360, url: "https://umbralmarket.com/forever/item/12360", quantity: 4 },
-      { id: 12809, url: "https://umbralmarket.com/forever/item/12809", quantity: 2 },
+      { id: 12360, url: "https://umbralmarket.com/forever/item/12360", name: null, quantity: 4 },
+      { id: 12809, url: "https://umbralmarket.com/forever/item/12809", name: null, quantity: 2 },
     ]);
     expect(rows[0]?.taught_by).toEqual([
-      { id: 4499, url: "https://umbralmarket.com/forever/item/4499" },
+      { id: 4499, url: "https://umbralmarket.com/forever/item/4499", name: null },
     ]);
     expect(rows[0]?.skill).toBe(260);
 

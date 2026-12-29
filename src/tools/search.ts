@@ -14,6 +14,7 @@ const schema = z.object({
 
 const jsonSchema: ToolJsonSchema = {
   type: "object",
+  additionalProperties: false,
   properties: {
     query: { type: "string", description: "Item name text or item id (required)" },
     limit: {

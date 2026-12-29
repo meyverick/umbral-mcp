@@ -150,6 +150,12 @@ export function parseHouseItemsResponse(raw: unknown): HouseItemsSnapshot {
     const index = fields.indexOf(name);
     return index >= 0 ? index : undefined;
   };
+  // Sales columns are authoritative: a missing column fails upstream
+  // naming it (null values in a present column remain allowed).
+  const chg24Col = columnIndex(fields, "chg24", "fields");
+  const soldPerDayCol = columnIndex(fields, "sold_per_day", "fields");
+  const saleRateCol = columnIndex(fields, "sale_rate", "fields");
+  const avgSaleCol = columnIndex(fields, "avg_sale", "fields");
 
   const rawRows = asArray(root.rows, "rows");
   const rows: HouseItemRow[] = rawRows.map((entry, i) => {
@@ -178,20 +184,12 @@ export function parseHouseItemsResponse(raw: unknown): HouseItemsSnapshot {
       auctions: reqInt(at("n"), `${path}.n`, { min: 0 }),
     };
 
-    const chg24 = optionalCol("chg24");
-    if (chg24 !== undefined) {
-      parsed.change24Percent = signedNumberOrNull(row[chg24], `${path}.chg24`);
-    }
+    parsed.change24Percent = signedNumberOrNull(row[chg24Col], `${path}.chg24`);
     const inv = optionalCol("inv");
     if (inv !== undefined) parsed.inventory = stringOrNumberOrNull(row[inv], `${path}.inv`);
-    const sold = optionalCol("sold_per_day");
-    if (sold !== undefined) parsed.soldPerDay = numberOrNull(row[sold], `${path}.sold_per_day`);
-    const saleRate = optionalCol("sale_rate");
-    if (saleRate !== undefined) parsed.saleRate = numberOrNull(row[saleRate], `${path}.sale_rate`);
-    const avgSale = optionalCol("avg_sale");
-    if (avgSale !== undefined) {
-      parsed.avgSaleCopper = optCopperOrNullColumn(true, row[avgSale], `${path}.avg_sale`);
-    }
+    parsed.soldPerDay = numberOrNull(row[soldPerDayCol], `${path}.sold_per_day`);
+    parsed.saleRate = numberOrNull(row[saleRateCol], `${path}.sale_rate`);
+    parsed.avgSaleCopper = optCopperOrNullColumn(true, row[avgSaleCol], `${path}.avg_sale`);
     const nameEn = optionalCol("name_en");
     if (nameEn !== undefined) parsed.nameEn = reqString(row[nameEn], `${path}.name_en`);
     return parsed;
