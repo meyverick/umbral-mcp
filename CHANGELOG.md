@@ -2,6 +2,10 @@
 
 All notable changes to Umbral MCP are recorded here. Versions follow the package manifest.
 
+## 0.1.1 — 2026-12-30
+
+No change in behaviour from 0.1.0. First release published from CI, with a provenance attestation.
+
 ## 0.1.0 — 2026-12-30
 
 First release of the Umbral Market MCP server for World of Warcraft: Forever auction houses. Eighteen read-only tools, no account or API key needed, no data stored on disk:
