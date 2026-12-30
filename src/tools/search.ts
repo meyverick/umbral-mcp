@@ -12,11 +12,29 @@ const schema = z.object({
   offset: z.number().optional(),
 });
 
+/** Upstream /search rejects shorter queries with HTTP 400 quoting its REST URL. */
+export const SEARCH_MIN_QUERY_LENGTH = 2;
+
+/** Rejects a search query (or a name resolved through search) under the upstream minimum, before any request is sent. */
+export function assertSearchableQuery(query: string, label = "query"): void {
+  const trimmed = query.trim();
+  if (trimmed.length < SEARCH_MIN_QUERY_LENGTH) {
+    throw new UmbralError(
+      "validation",
+      `${label} must be at least ${SEARCH_MIN_QUERY_LENGTH} characters; got ${JSON.stringify(trimmed)}.`,
+    );
+  }
+}
+
 const jsonSchema: ToolJsonSchema = {
   type: "object",
   additionalProperties: false,
   properties: {
-    query: { type: "string", description: "Item name text or item id (required)" },
+    query: {
+      type: "string",
+      minLength: SEARCH_MIN_QUERY_LENGTH,
+      description: "Item name text or item id (required, at least 2 characters)",
+    },
     limit: {
       type: "integer",
       minimum: 1,
@@ -36,6 +54,7 @@ export const SEARCH_FETCH_LIMIT = 50;
 async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string, unknown>> {
   const args = parseToolArgs(schema, rawArgs);
   const query = reqStringArg(args.query, "query");
+  assertSearchableQuery(query);
   if (query.length > 80) {
     throw new UmbralError(
       "validation",
@@ -82,7 +101,7 @@ async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string,
 export const searchTool: ToolDef<typeof schema> = {
   name: "umbral_search",
   description:
-    "Find listed items by part of a name or an item id across all houses. Upstream caps ranked matches at 50 (no server offset/total): this fetches that capped set once per call and pages it locally (limit 1-50, default 20; page.total is the capped-set size and source_may_have_more flags a full 50). Arguments: query (required), limit, offset.",
+    "Find listed items by part of a name or an item id across all houses. Upstream caps ranked matches at 50 (no server offset/total): this fetches that capped set once per call and pages it locally (limit 1-50, default 20; page.total is the capped-set size and source_may_have_more flags a full 50). Arguments: query (required, at least 2 characters), limit, offset.",
   schema,
   jsonSchema,
   handler,

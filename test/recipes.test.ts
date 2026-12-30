@@ -82,6 +82,18 @@ describe("umbral_recipes", () => {
     expect(duplicate.candidates?.map((c) => c.id)).toEqual([1, 2]);
   });
 
+  test("1-character product/reagent names fail validation before any search call", async () => {
+    const client = new FakeUpstream();
+    const deps = makeDeps(client);
+    const byProduct = await errorOf(recipesTool.handler(deps, { product: "a" }));
+    expect(byProduct.code).toBe("validation");
+    expect(byProduct.message).toContain("at least 2");
+    const byReagent = await errorOf(recipesTool.handler(deps, { reagent: "b" }));
+    expect(byReagent.code).toBe("validation");
+    expect(byReagent.message).toContain("at least 2");
+    expect(client.calls).toEqual([]);
+  });
+
   test("unknown reagent/product names are not_found suggesting umbral_search", async () => {
     const client = new FakeUpstream();
     const deps = makeDeps(client);

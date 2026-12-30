@@ -98,6 +98,27 @@ async function main(): Promise<number> {
     () => tooltipTool.handler(deps, { item: itemId, ...market }),
     results,
   );
+  // Item 728 is the live regression case: its tooltip has `hr`
+  // separator lines (no text) and a money line whose amount must
+  // survive parsing as an integer-copper pair.
+  await step(
+    "umbral_tooltip_money_728",
+    async () => {
+      const res = await tooltipTool.handler(deps, { item: 728, ...market });
+      const lines = res.lines as Array<Record<string, unknown>>;
+      if (!lines.some((line) => line.kind === "hr")) {
+        throw new Error("item 728 tooltip has no hr line");
+      }
+      const money = lines.find((line) => typeof line.amount === "number");
+      if (!money || typeof money.amount_text !== "string") {
+        throw new Error(
+          `item 728 tooltip has no money amount; lines: ${JSON.stringify(lines)}`,
+        );
+      }
+      return res;
+    },
+    results,
+  );
   await step(
     "umbral_item_history",
     () => itemHistoryTool.handler(deps, { item: itemId, ...market, period: "7d" }),

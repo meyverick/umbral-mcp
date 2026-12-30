@@ -116,11 +116,18 @@ describe("umbral_deals", () => {
       id: 601,
       lowest_price: 600,
       usual_price: 1000,
+      market_value: 1000,
+      market_value_text: "10s 0c",
       discount_percent: 40,
       profit: 350,
       listed_quantity: 20,
       sales_per_day: 3,
     });
+    expect(res.notes).toContain(
+      "profit assumes the price returns to usual_price; compare it with market_value (the current market value).",
+    );
+    expect(dealsTool.description).toContain("market_value");
+    expect(dealsTool.description).toContain("profit assumes the price returns to usual_price");
     expect(res.auction_cut_percent).toBe(5);
     expect(res.buy_price_basis).toBe("lowest_buyout");
     expect(res.usual_price_basis).toBe("median_daily_market_value_previous_14_days");
@@ -134,6 +141,34 @@ describe("umbral_deals", () => {
     expect(skipped.no_usual_price).toBe(1);
     expect(skipped.no_lowest_price).toBe(1);
     expect(skipped.below_min_discount).toBe(1);
+  });
+
+  test("a deal row with no current market value reports market_value nulls", async () => {
+    const client = makeDealsClient();
+    client.itemRows = [
+      itemRow({
+        id: 607,
+        name: "No Market Value",
+        minp: 600,
+        mkt: null,
+        med: 950,
+        qty: 20,
+        sold_per_day: 3,
+      }),
+    ];
+    client.houseHistoryOverride = historyPayload(15, {
+      607: [...filled(14, 1000), [600, 600, 600, 5]],
+    });
+    const res = await dealsTool.handler(makeDeps(client), { ...FULL_MARKET });
+    const rows = rowsOf(res);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: 607,
+      lowest_price: 600,
+      usual_price: 1000,
+      market_value: null,
+      market_value_text: null,
+    });
   });
 
   test("min_discount filters, and out-of-range discounts are validation errors", async () => {

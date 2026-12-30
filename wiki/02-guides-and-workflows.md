@@ -3,7 +3,7 @@ okf_version: "0.2"
 type: WikiPage
 title: "Guides and Workflows"
 tier: practitioner
-generated: { by: "agent/docs-engineer", at: 2026-12-29T23:03:39Z }
+generated: { by: "agent/docs-engineer", at: 2026-12-29T23:58:57Z }
 sources: [{ id: developers, resource: https://umbralmarket.com/forever/developers }, { id: auction-houses, resource: https://umbralmarket.com/forever/auction-houses }, { id: readme, resource: ../README.md }, { id: crafting-tools-test, resource: ../test/crafting-tools.test.ts }, { id: adr-0002, resource: adr/0002-pricing-rules.md }, { id: schema-data, resource: ../src/query/schema-data.ts }, { id: adr-0003, resource: adr/0003-query-isolation.md }]
 status: stable
 stale_after: 2027-12-29
@@ -40,6 +40,7 @@ Where a tool takes an item, pass either its item id or its exact name:
 - A name must match one listed item's name exactly, ignoring letter case. Variants of an item share its id and name.
 - If several different items share the exact name, or only close partial matches exist, the call fails with `ambiguous_item` and lists candidates (item id and name) instead of picking one.
 - If nothing matches, the call fails with `not_found` and suggests `umbral_search`.
+- The `umbral_search` `query` must be at least 2 characters after trimming, and so must a name (rather than an id) passed as `umbral_item`'s `item` or as `umbral_recipes`' `product` or `reagent` when that name is looked up through search. A shorter query or name fails with `validation` before any request is sent; an id passed to `umbral_item` or `umbral_recipes` needs no lookup and is unaffected.
 
 Results carry a `url` for each item, pointing to its page at `https://umbralmarket.com/forever/item/<id>`.
 
@@ -90,11 +91,11 @@ Finds listed items whose name contains your text, or the item with your id, acro
 
 | Argument | Type | Required | Default and limits |
 | --- | --- | --- | --- |
-| `query` | string | Yes | Non-empty (after trimming), at most 80 characters; name text or an item id |
+| `query` | string | Yes | At least 2 characters after trimming, at most 80 characters; name text or an item id |
 | `limit` | integer | No | Default 20; minimum 1, maximum 50 |
 | `offset` | integer | No | Default 0; minimum 0; within the capped ranked set of at most 50 |
 
-Results say `market: "global"` and echo the `query`. Each item has `id`, `name`, `quality`, and `url`. Because upstream caps matches at 50, `source_may_have_more` is `true` when a full 50 came back and more matches may exist beyond the cap; `page.total` counts only the capped set you received.
+Results say `market: "global"` and echo the `query`. Each item has `id`, `name`, `quality`, and `url`. Because upstream caps matches at 50, `source_may_have_more` is `true` when a full 50 came back and more matches may exist beyond the cap; `page.total` counts only the capped set you received. A query shorter than 2 characters after trimming fails with `validation` and no request is sent.
 
 ### `umbral_item` — one item's price in every house of a region
 
@@ -137,7 +138,7 @@ Returns an item's in-game tooltip lines exactly as the game shows them, together
 | `realm` | string: `normal` \| `pve` \| `pvp` \| `rp` \| `rppvp` | No | Market selection as above; `pve` = `normal` |
 | `faction` | string: `alliance` \| `horde` \| `neutral` | No | Market selection as above; `neutral` = Blackwater |
 
-Nothing is paged. The result identifies the `item` (`id`, `name`, `quality`, `url`, `icon`), then `lines`: one entry per tooltip line with its `text` and, when present, `color`, `right_text`, and `kind` (`null` when absent). Upstream `notes` follow as plain strings. The `price` block carries `house_id`, the money pairs `min_price` and `market_value`, `quantity`, and its own `published_at`, `published_at_unix`, and `stale`; it is `null` when the house has no current price for the item.
+Nothing is paged. The result identifies the `item` (`id`, `name`, `quality`, `url`, `icon`), then `lines`: one entry per tooltip line with its `color`, `right_text`, and `kind` (`null` when absent), its `text` (`null` on separator lines that carry none, such as the `kind: "hr"` line), and the money pair `amount` / `amount_text` on money lines (integer copper with its readable companion; both `null` on every other line). Upstream `notes` follow as plain strings. The `price` block carries `house_id`, the money pairs `min_price` and `market_value`, `quantity`, and its own `published_at`, `published_at_unix`, and `stale`; it is `null` when the house has no current price for the item.
 
 ### `umbral_house_items` — browse one house's listings, filtered and sorted
 
@@ -298,7 +299,7 @@ These tools scan a whole house for patterns — unusually cheap listings, strong
 | `min_sold_per_day` / `min_listed_days` | number / integer | No | Thin-market rules above; defaults 1 and 7 |
 | `limit` / `offset` | integer | No | Deal rows per page; default 20, maximum 200 / offset default 0 |
 
-An item qualifies when its lowest buyout (`min_price_copper` on the plain row) is at least `min_discount` percent below its usual price: the median daily market value of the 14 days before the current (latest snapshot) day, over listed days only, rounded to the nearest copper. Each row reports `id`, `url`, `name`, `lowest_price` and `usual_price` money pairs, `discount_percent` (two decimals), `profit` — the resale gain at the usual price after this house's auction cut (5%, or 15% in Blackwater), as a signed money pair covering one unit — `listed_quantity`, `sales_per_day`, and `listed_days_last_14`. The price bases are stated, not implied: `buy_price_basis` is `"lowest_buyout"` and `usual_price_basis` is `"median_daily_market_value_previous_14_days"`, on every row and at the top level. Rows are ordered by discount descending, then profit descending, then item id. The result echoes `auction_cut_percent`, `min_discount`, and both thin thresholds, and counts skips separately as `no_lowest_price` (no plain row or no lowest price), `no_usual_price` (no usable 14-day median), `below_min_discount`, and the three thin rules.
+An item qualifies when its lowest buyout (`min_price_copper` on the plain row) is at least `min_discount` percent below its usual price: the median daily market value of the 14 days before the current (latest snapshot) day, over listed days only, rounded to the nearest copper. Each row reports `id`, `url`, `name`, the money pairs `lowest_price`, `usual_price`, and `market_value` (what the item goes for now, beside the two prices the discount is worked from; `null` when unreported), `discount_percent` (two decimals), `profit` — the resale gain at the usual price after this house's auction cut (5%, or 15% in Blackwater), as a signed money pair covering one unit — `listed_quantity`, `sales_per_day`, and `listed_days_last_14`. `profit` assumes the price returns to `usual_price`; compare it with the current `market_value` before buying. The price bases are stated, not implied: `buy_price_basis` is `"lowest_buyout"` and `usual_price_basis` is `"median_daily_market_value_previous_14_days"`, on every row and at the top level. Rows are ordered by discount descending, then profit descending, then item id. The result echoes `auction_cut_percent`, `min_discount`, and both thin thresholds, and counts skips separately as `no_lowest_price` (no plain row or no lowest price), `no_usual_price` (no usable 14-day median), `below_min_discount`, and the three thin rules.
 
 ### `umbral_trends` — the strongest risers and fallers over a window
 

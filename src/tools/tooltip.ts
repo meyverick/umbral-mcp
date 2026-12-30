@@ -63,10 +63,13 @@ async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string,
       icon: response.icon ?? null,
     },
     lines: response.lines.map((line) => ({
-      text: line.text,
+      text: line.text ?? null,
       color: line.color ?? null,
       right_text: line.rightText ?? null,
       kind: line.kind ?? null,
+      // Money lines carry upstream `m` as an integer-copper pair;
+      // lines without one report both null, never a guessed amount.
+      ...moneyPair("amount", line.amountCopper ?? null),
     })),
     notes: [...response.notes],
     price: price

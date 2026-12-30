@@ -237,10 +237,13 @@ export interface SearchResponse {
 }
 
 export interface TooltipLine {
-  text: string;
+  /** Line text, or null on kinds that carry none (e.g. `{"k":"hr"}` separators). */
+  text: string | null;
   color?: string;
   rightText?: string;
   kind?: string;
+  /** Undocumented upstream `m`: integer copper on money lines (e.g. Sell Price). */
+  amountCopper?: number;
 }
 
 export interface TooltipPrice {

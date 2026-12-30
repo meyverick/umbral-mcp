@@ -91,7 +91,11 @@ async function fakeFetch(input: string | URL | Request): Promise<Response> {
       name: "Arcanite Bar",
       q: 3,
       icon: "inv_ingot_08",
-      lines: [{ t: "Arcanite Bar" }, { t: "Sell Price", r: "10g" }],
+      lines: [
+        { t: "Arcanite Bar", c: "#ffd100" },
+        { k: "hr" },
+        { k: "money", t: "Sell Price:", m: 5000 },
+      ],
       notes: [],
       price: { minp: 400000, mkt: 420000, qty: 12, ts: 1_700_000_000 },
     });

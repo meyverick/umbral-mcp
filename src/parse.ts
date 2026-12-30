@@ -483,12 +483,17 @@ export function parseTooltipResponse(raw: unknown): TooltipResponse {
   const lines = rawLines.map((entry, i) => {
     const path = `lines[${i}]`;
     const line = asRecord(entry, path);
+    // Real line shapes: {"t","c"?,"r"?}, {"k":"hr"} with no `t` at
+    // all, {"k":"desc","t":...}, {"k":"money","t":"Sell Price:","m":5000}.
+    // `t` is therefore optional for every kind, but a present `t`/`m`
+    // with a wrong type still fails upstream.
     const parsed: TooltipResponse["lines"][number] = {
-      text: reqString(line.t, `${path}.t`, false),
+      text: line.t === undefined ? null : reqString(line.t, `${path}.t`, false),
     };
     if (line.c !== undefined) parsed.color = reqString(line.c, `${path}.c`, false);
     if (line.r !== undefined) parsed.rightText = reqString(line.r, `${path}.r`, false);
     if (line.k !== undefined) parsed.kind = reqString(line.k, `${path}.k`, false);
+    if (line.m !== undefined) parsed.amountCopper = reqInt(line.m, `${path}.m`, { min: 0 });
     return parsed;
   });
 

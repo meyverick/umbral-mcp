@@ -210,11 +210,57 @@ describe("response validation", () => {
       name: "Arcanite Bar",
       q: 3,
       icon: "inv_ingot_08",
-      lines: [{ t: "Arcanite Bar" }, { t: "", k: "hr" }, { t: "Sell price", r: "10g" }],
+      // Real shapes: {t,c?}, {k:"hr"} with no t, {k:"desc",t},
+      // {k:"money",t,m} with integer copper in the undocumented `m`.
+      lines: [
+        { t: "Arcanite Bar", c: "#ffd100" },
+        { k: "hr" },
+        { k: "desc", t: "A solid bar of arcanite." },
+        { k: "money", t: "Sell Price:", m: 5000 },
+        { t: "Requires Level 50", r: "50" },
+      ],
       notes: [],
       price: { minp: 400000, mkt: 420000, qty: 12, ts: 1_700_000_000 },
     });
-    expect(tooltip.lines).toHaveLength(3);
+    expect(tooltip.lines).toHaveLength(5);
+    expect(tooltip.lines[0]).toEqual({ text: "Arcanite Bar", color: "#ffd100" });
+    expect(tooltip.lines[1]).toEqual({ text: null, kind: "hr" });
+    expect(tooltip.lines[2]).toEqual({ text: "A solid bar of arcanite.", kind: "desc" });
+    expect(tooltip.lines[3]).toEqual({
+      text: "Sell Price:",
+      kind: "money",
+      amountCopper: 5000,
+    });
+    expect(tooltip.lines[4]).toEqual({ text: "Requires Level 50", rightText: "50" });
     expect(tooltip.price?.publishedUnixSec).toBe(1_700_000_000);
+  });
+
+  test("tooltip lines: t optional for every kind, m preserved, wrong t/m types fail upstream", () => {
+    const withLines = (lines: readonly unknown[]) => () =>
+      parseTooltipResponse({ name: "X", q: 1, lines, notes: [] });
+
+    // No t on any kind parses with text null; a money line keeps its amount.
+    const parsed = withLines([
+      { k: "sp" },
+      { k: "set" },
+      { k: "hr" },
+      { k: "money", m: 0 },
+      { t: "" },
+    ])();
+    expect(parsed.lines.map((line) => line.text)).toEqual([null, null, null, null, ""]);
+    expect(parsed.lines[3]?.amountCopper).toBe(0);
+
+    for (const [lines, path] of [
+      [[{ t: 7 }], "lines[0].t"],
+      [[{ t: null }], "lines[0].t"],
+      [[{ k: "money", t: "Sell Price:", m: "5000" }], "lines[0].m"],
+      [[{ k: "money", t: "Sell Price:", m: 12.5 }], "lines[0].m"],
+      [[{ k: "money", t: "Sell Price:", m: -1 }], "lines[0].m"],
+      [[{ k: "money", t: "Sell Price:", m: null }], "lines[0].m"],
+    ] as const) {
+      const err = catchUmbral(withLines(lines));
+      expect(err.code).toBe("upstream");
+      expect(err.message).toContain(path);
+    }
   });
 });

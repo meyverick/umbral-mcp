@@ -4,6 +4,7 @@ import { buildPagedResult, itemUrl } from "../format.ts";
 import { parseSearchResponse } from "../parse.ts";
 import { resolveSearchItemName } from "../resolve.ts";
 import type { ToolDef, ToolJsonSchema } from "./register.ts";
+import { assertSearchableQuery } from "./search.ts";
 import {
   AVERAGE_ROUNDING_NOTE,
   hasFractionalMoney,
@@ -62,6 +63,7 @@ async function handler(deps: ToolDeps, rawArgs: unknown): Promise<Record<string,
   if (ref.kind === "id") {
     id = ref.id;
   } else {
+    assertSearchableQuery(ref.name, "item name");
     const raw = await deps.client.getJson("/api/forever/v1/search", { q: ref.name, limit: 50 });
     id = resolveSearchItemName(ref.name, parseSearchResponse(raw).items);
   }

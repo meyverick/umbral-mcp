@@ -131,7 +131,14 @@ export class FakeUpstream implements UpstreamLike {
         name: "Arcanite Bar",
         q: 3,
         icon: "inv_ingot_08",
-        lines: [{ t: "Arcanite Bar" }, { t: "", k: "hr" }, { t: "Sell Price", r: "10g" }],
+        // Real shapes: plain {t,c?}, {k:"hr"} with no t, {k:"desc",t},
+        // {k:"money",t,m} with integer copper in the undocumented `m`.
+        lines: [
+          { t: "Arcanite Bar", c: "#ffd100" },
+          { k: "hr" },
+          { k: "desc", t: "A solid bar of arcanite." },
+          { k: "money", t: "Sell Price:", m: 5000 },
+        ],
         notes: ["synthetic fixture"],
         price:
           this.tooltipPriceMin === null

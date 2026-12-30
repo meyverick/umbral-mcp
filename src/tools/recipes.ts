@@ -8,6 +8,7 @@ import { parseSearchResponse } from "../parse.ts";
 import { resolveSearchItemName } from "../resolve.ts";
 import type { Recipe } from "../types.ts";
 import { ToolCancelledError, type ToolDef, type ToolJsonSchema } from "./register.ts";
+import { assertSearchableQuery } from "./search.ts";
 import {
   metaFor,
   nowOf,
@@ -97,6 +98,7 @@ async function resolveRecipeItemArg(
     );
   }
   if (ref.kind === "id") return ref.id;
+  assertSearchableQuery(ref.name, `${argument} name`);
   const raw = await deps.client.getJson("/api/forever/v1/search", { q: ref.name, limit: 50 });
   return resolveSearchItemName(ref.name, parseSearchResponse(raw).items);
 }

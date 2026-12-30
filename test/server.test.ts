@@ -93,6 +93,17 @@ describe("umbral_search", () => {
     expect(missing.code).toBe("validation");
     expect(missing.message).toContain("query");
   });
+
+  test("a 1-character query is validation before any upstream call, and the schema says minLength 2", async () => {
+    const client = new FakeUpstream();
+    const deps = makeDeps(client);
+    const err = await errorOf(searchTool.handler(deps, { query: "a" }));
+    expect(err.code).toBe("validation");
+    expect(err.message).toContain("at least 2");
+    expect(client.calls).toEqual([]);
+    expect(searchTool.jsonSchema.properties.query).toMatchObject({ minLength: 2 });
+    expect(searchTool.description).toContain("at least 2 characters");
+  });
 });
 
 describe("umbral_item", () => {
@@ -154,6 +165,15 @@ describe("umbral_item", () => {
     expect(unknown.hint).toContain("umbral_search");
   });
 
+  test("a 1-character item name fails validation before any search call", async () => {
+    const client = new FakeUpstream();
+    const deps = makeDeps(client);
+    const err = await errorOf(itemTool.handler(deps, { item: "a", region: "eu" }));
+    expect(err.code).toBe("validation");
+    expect(err.message).toContain("at least 2");
+    expect(client.calls).toEqual([]);
+  });
+
   test("missing region fails before any upstream call", async () => {
     const client = new FakeUpstream();
     const deps = makeDeps(client);
@@ -212,8 +232,31 @@ describe("umbral_tooltip", () => {
     const deps = makeDeps(client);
     const res = await tooltipTool.handler(deps, { item: 12360, ...FULL_MARKET });
     const lines = res.lines as Array<Record<string, unknown>>;
-    expect(lines).toHaveLength(3);
-    expect(lines[2]?.right_text).toBe("10g");
+    expect(lines).toHaveLength(4);
+    // Separator lines carry no text upstream: null, never a failure.
+    expect(lines[1]).toEqual({
+      text: null,
+      color: null,
+      right_text: null,
+      kind: "hr",
+      amount: null,
+      amount_text: null,
+    });
+    expect(lines[0]).toMatchObject({
+      text: "Arcanite Bar",
+      color: "#ffd100",
+      kind: null,
+      amount: null,
+      amount_text: null,
+    });
+    expect(lines[2]).toMatchObject({ kind: "desc", text: "A solid bar of arcanite." });
+    // Money lines surface upstream `m` as an integer-copper pair.
+    expect(lines[3]).toMatchObject({
+      kind: "money",
+      text: "Sell Price:",
+      amount: 5000,
+      amount_text: "50s 0c",
+    });
     const price = res.price as Record<string, unknown>;
     expect(price.house_id).toBe(11);
     expect(price.min_price).toBe(400000);
