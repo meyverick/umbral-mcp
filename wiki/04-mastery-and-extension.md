@@ -71,7 +71,7 @@ Staleness is not an error: results carry `published_at` and `stale` (true past 3
 
 ## Release Process
 
-The package is at version 0.1.0 and is not published to npm yet; its public repository exists but is empty until the first push. The first publish of a new npm package must be done once by hand by the maintainer — automated publishing (trusted publishing from CI) can only be configured after that first manual publish exists. Until then, `bunx umbral-mcp` does not resolve, and running from a checkout (`bun src/main.ts`) is the supported path. Before any release: run the full package gate (not `--quick`), run `bun run live`, update `CHANGELOG.md`, and keep the README a non-technical spotlight with no commands in it.
+The package is at version 0.1.0 and is not published to npm yet. The first publish of a new npm package must be done once by hand by the maintainer — automated publishing (trusted publishing from CI) can only be configured after that first manual publish exists. Until then, `bunx umbral-mcp` does not resolve, and running from a checkout (`bun src/main.ts`) is the supported path. Before any release: run the full package gate (not `--quick`), run `bun run live`, update `CHANGELOG.md`, and keep the README a non-technical spotlight with no commands in it.
 
 ## Ground Rules
 
