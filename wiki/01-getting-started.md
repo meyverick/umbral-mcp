@@ -23,31 +23,31 @@ Umbral MCP sits between your AI assistant and Umbral Market's auction house data
 
 ## Run It
 
-From a checkout of this repository, after installing dependencies once:
+The package is on npm, so any MCP client can start it directly, with no checkout:
+
+```sh
+bunx umbral-mcp
+```
+
+To work from the source instead, install dependencies once in a checkout of this repository:
 
 ```sh
 bun install
 bun src/main.ts
 ```
 
-Once the package is published to npm — it is not published yet, although its public repository exists — any MCP client can start it directly, with no checkout:
-
-```sh
-bunx umbral-mcp
-```
-
 `--help` (or `-h`) prints usage and exits 0, and `--version` (or `-v`) prints the package version; neither needs any market configuration.
 
 ## Connect an MCP Client
 
-Most MCP clients take a server definition like this one. From a checkout:
+Most MCP clients take a server definition like this one:
 
 ```json
 {
   "mcpServers": {
     "umbral": {
-      "command": "bun",
-      "args": ["/path/to/umbral-mcp/src/main.ts"],
+      "command": "bunx",
+      "args": ["umbral-mcp"],
       "env": {
         "UMBRAL_REGION": "eu",
         "UMBRAL_REALM": "pve",
@@ -58,7 +58,7 @@ Most MCP clients take a server definition like this one. From a checkout:
 }
 ```
 
-Pass the entrypoint by absolute path rather than relying on a working-directory field, which many clients ignore. After publishing, the same entry is simply command `bunx` with argument `umbral-mcp` (the `env` block carries over unchanged).
+To run a checkout instead, use command `bun` with the absolute path of `src/main.ts` as its argument (many clients ignore a working-directory field); the `env` block stays the same.
 
 ## Choosing a Market
 
